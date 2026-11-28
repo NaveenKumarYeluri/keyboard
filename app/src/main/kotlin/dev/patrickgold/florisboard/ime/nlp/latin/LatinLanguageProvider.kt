@@ -251,8 +251,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             autoCommitCorrections.add("i")
         }
 
+        val isLatinInput = composingWord.all { it in 'a'..'z' || it == '\'' }
+        val dictionaryIsLatin = dictionary.words.keys.firstOrNull()?.firstOrNull()?.let { it in 'a'..'z' } ?: true
+
         // 1. Close corrections, only relevant if the typed word is unknown so far.
-        if (!typedWordIsKnown) {
+        if (!typedWordIsKnown && (isLatinInput == dictionaryIsLatin)) {
             for (correction in findCorrections(composingWord, locale, maxCandidateCount)) {
                 val confidence = computeConfidence(correction, composingWord, locale)
                 candidates.getOrPut(correction) { confidence }
@@ -294,7 +297,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // 3. Romanized aliases used by the Telugu phonetic layout. The editor shows transliterated
         // Telugu, but the suggestion query is the raw Latin word the user typed.
         val aliases = getAliases(locale.language)
-        if (aliases.isNotEmpty() && composingWord.all { it in 'a'..'z' || it == '\'' }) {
+        if (aliases.isNotEmpty() && isLatinInput) {
             aliases[composingWord]?.let { word ->
                 val frequency = dictionary.words[word] ?: 255
                 candidates[word] = maxOf(
@@ -305,9 +308,21 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             for ((alias, word) in aliases) {
                 if (alias.length > composingWord.length && alias.startsWith(composingWord)) {
                     val frequency = dictionary.words[word] ?: 128
-                    candidates.getOrPut(word) {
+                    candidates[word] = maxOf(
+                        candidates.getOrDefault(word, 0.0),
                         computeBaseConfidence(frequency, dictionary) *
-                            prefixProximity(alias.length - composingWord.length)
+                            prefixProximity(alias.length - composingWord.length),
+                    )
+                } else if (!typedWordIsKnown && composingWord.length >= 4) {
+                    val maxDist = if (composingWord.length >= 7) 2 else 1
+                    val dist = boundedLevenshteinDistance(composingWord, alias, maxDist)
+                    if (dist in 1..maxDist) {
+                        val frequency = dictionary.words[word] ?: 128
+                        val confidence = computeBaseConfidence(frequency, dictionary) *
+                            (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * dist)
+                        if (confidence > 0.1) {
+                            candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence)
+                        }
                     }
                 }
             }

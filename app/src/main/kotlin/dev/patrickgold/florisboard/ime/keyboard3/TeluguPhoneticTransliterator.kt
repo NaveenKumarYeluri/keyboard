@@ -32,6 +32,8 @@ object TeluguPhoneticTransliterator {
         "jny" to "\u0C1C\u0C4D\u0C1E",
         "sth" to "\u0C38\u0C4D\u0C24",
         "st" to "\u0C38\u0C4D\u0C24",
+        "mp" to "\u0C02\u0C2A",
+        "mb" to "\u0C02\u0C2C",
         "shr" to "\u0C36\u0C4D\u0C30",
         "thr" to "\u0C25\u0C4D\u0C30",
         "khr" to "\u0C16\u0C4D\u0C30",
@@ -99,7 +101,7 @@ object TeluguPhoneticTransliterator {
     private val VOWEL_SIGNS = listOf(
         "aa" to "\u0C3E",
         "ee" to "\u0C47",
-        "oo" to "\u0C42",
+        "oo" to "\u0C4B",
         "ai" to "\u0C48",
         "au" to "\u0C4C",
         "ou" to "\u0C4C",
@@ -114,7 +116,7 @@ object TeluguPhoneticTransliterator {
     private val STANDALONE_VOWELS = listOf(
         "aa" to "\u0C06",
         "ee" to "\u0C08",
-        "oo" to "\u0C0A",
+        "oo" to "\u0C13",
         "ai" to "\u0C10",
         "au" to "\u0C14",
         "ou" to "\u0C14",
@@ -122,8 +124,8 @@ object TeluguPhoneticTransliterator {
         "a" to "\u0C05",
         "i" to "\u0C07",
         "u" to "\u0C09",
-        "e" to "\u0C0E",
-        "o" to "\u0C12",
+        "e" to "\u0C0F",
+        "o" to "\u0C13",
     ).sortedByDescending { it.first.length }
 
     fun transliterate(input: String): String {
