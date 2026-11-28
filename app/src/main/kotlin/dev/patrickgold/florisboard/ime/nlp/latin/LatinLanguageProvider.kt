@@ -319,7 +319,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                     if (dist in 1..maxDist) {
                         val frequency = dictionary.words[word] ?: 128
                         val confidence = computeBaseConfidence(frequency, dictionary) *
-                            (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * dist)
+                            (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * dist.toDouble())
                         if (confidence > 0.1) {
                             candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence)
                         }
