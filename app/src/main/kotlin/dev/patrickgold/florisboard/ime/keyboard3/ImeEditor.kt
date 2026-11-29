@@ -309,10 +309,9 @@ open class ImeEditor(
                     if (oldTail <= maxReplace && newTail.length <= maxReplace) {
                         if (oldTail > 0) ic.deleteSurroundingText(oldTail, 0)
                         if (newTail.isNotEmpty()) ic.commitText(newTail, 1)
-                    } else if (newTail.isNotEmpty() && newTail.length <= maxReplace) {
-                        // Stale context would delete too much; insert only the replacement tail.
-                        ic.commitText(newTail, 1)
                     }
+                    // If the diff is larger than a local word edit, K3 context is stale.
+                    // Do not guess-insert text; that can corrupt arbitrary editors/apps.
                 }
             }
         }

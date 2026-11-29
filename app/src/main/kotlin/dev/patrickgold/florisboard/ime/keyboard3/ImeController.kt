@@ -779,12 +779,26 @@ class ImeController(
             if (count == 1 && unit == OperationUnit.CHARACTERS) {
                 // Jetpack Compose TextFields report stale text after InputConnection deletions,
                 // which makes K3 target the preceding space (or older text) on the next backspace.
-                // Let the app handle DEL itself and advance our snapshot locally instead.
+                // Let the app handle DEL itself. Some non-Compose editors also match the heuristic,
+                // so only fall back to a local snapshot advance when the editor reports stale text.
                 val useComposeBackspace = editor.info.isLikelyComposeTextField ||
                     editor.info.packageName == "com.google.android.apps.tasks"
-                if (useComposeBackspace && editor.sendDownUpKeyEvent(KeyEvent.KEYCODE_DEL)) {
-                    applyLocalBackspaceToComposeContent()
-                    return
+                if (useComposeBackspace) {
+                    val beforeBackspace = state.content.surroundingText
+                    val beforeSelection = state.content.selection
+                    if (editor.sendDownUpKeyEvent(KeyEvent.KEYCODE_DEL)) {
+                        resyncContentAfterNativeEdit()
+                        val after = state.content
+                        val looksStale = beforeSelection.isCollapsed() &&
+                            after.selection.isCollapsed() &&
+                            after.selection.start == beforeSelection.start &&
+                            after.surroundingText.textBefore == beforeBackspace.textBefore &&
+                            after.surroundingText.textSelected == beforeBackspace.textSelected
+                        if (looksStale) {
+                            applyLocalBackspaceToComposeContent()
+                        }
+                        return
+                    }
                 }
                 // A plain backspace must go straight to the editor. Browsers delete inline URL
                 // autocomplete first when they receive deleteSurroundingText; calling setSelection
