@@ -238,6 +238,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // Ranked candidate text -> confidence map.
         val candidates = mutableMapOf<String, Double>()
         val autoCommitCorrections = mutableSetOf<String>()
+        // Words that came from a Romanized alias. Their raw Latin input is stored alongside the
+        // accepted word so phonetic learning can recall it later.
+        val aliasInputWords = mutableSetOf<String>()
 
         // Keep the exact typed word available. Without this, typing a complete known word could
         // show only longer extensions and corrections, making the suggestions feel wrong.
@@ -304,6 +307,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                     candidates.getOrDefault(word, 0.0),
                     maxOf(computeBaseConfidence(frequency, dictionary), 0.99),
                 )
+                aliasInputWords.add(word)
             }
             for ((alias, word) in aliases) {
                 if (alias.length > composingWord.length && alias.startsWith(composingWord)) {
@@ -313,6 +317,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                         computeBaseConfidence(frequency, dictionary) *
                             prefixProximity(alias.length - composingWord.length),
                     )
+                    aliasInputWords.add(word)
                 } else if (!typedWordIsKnown && composingWord.length >= 4) {
                     val maxDist = if (composingWord.length >= 7) 2 else 1
                     val dist = boundedLevenshteinDistance(composingWord, alias, maxDist) ?: continue
@@ -322,6 +327,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                             (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * dist)
                         if (confidence > 0.1) {
                             candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence)
+                            aliasInputWords.add(word)
                         }
                     }
                 }
@@ -349,7 +355,13 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                     // Only high-confidence one-edit corrections may be applied silently, and only
                     // when the auto-correct preference is enabled at the commit site.
                     isEligibleForAutoCommit = word in autoCommitCorrections,
-                    autocorrectInput = if (word in autoCommitCorrections) composingWord else null,
+                    autocorrectInput = when {
+                        word in autoCommitCorrections || word in aliasInputWords -> composingWord
+                        // Learned phonetic words may come back through the user dictionary instead
+                        // of the bundled alias table; keep their raw input for future learning.
+                        locale.language == "te" && isLatinInput && word.any { it.code > 127 } -> composingWord
+                        else -> null
+                    },
                     // We set ourselves as the source provider so we can get notify events for our candidate
                     sourceProvider = this@LatinLanguageProvider,
                 )
@@ -358,9 +370,15 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {
         // Learn only the final word the user chose. The raw typed buffer and surrounding text are
-        // never stored, uploaded, or used for training.
+        // never stored, uploaded, or used for training. For Telugu phonetic input the candidate
+        // carries the raw Latin keystrokes as a shortcut, so it can be suggested again next time.
         if (candidate is WordSuggestionCandidate) {
-            runCatching { dictionaryManager?.learnWord(candidate.text.toString(), subtype.primaryLocale) }
+            val locale = subtype.primaryLocale
+            val word = candidate.text.toString()
+            val shortcut = candidate.autocorrectInput?.takeIf {
+                locale.language == "te" && it.any { char -> char in 'a'..'z' }
+            }
+            runCatching { dictionaryManager?.learnWord(word, locale, shortcut) }
         }
         // We can use flogDebug, flogInfo, flogWarning and flogError for debug logging, which is a wrapper for Logcat
         flogDebug { candidate.toString() }

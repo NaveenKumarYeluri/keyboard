@@ -70,7 +70,9 @@ class DictionaryManager private constructor(context: Context) {
                 }
                 florisDao?.queryShortcut(word, locale)?.let {
                     for (entry in it) {
-                        add(WordSuggestionCandidate(entry.word, confidence = entry.freq / 255.0))
+                        // An exact shortcut is a deliberate mapping to a word, so keep it visible
+                        // even when the bundled dictionary has high-frequency alternatives.
+                        add(WordSuggestionCandidate(entry.word, confidence = maxOf(entry.freq / 255.0, 0.95)))
                     }
                 }
             }
@@ -82,7 +84,7 @@ class DictionaryManager private constructor(context: Context) {
                 }
                 systemDao?.queryShortcut(word, locale)?.let {
                     for (entry in it) {
-                        add(WordSuggestionCandidate(entry.word, confidence = entry.freq / 255.0))
+                        add(WordSuggestionCandidate(entry.word, confidence = maxOf(entry.freq / 255.0, 0.95)))
                     }
                 }
             }
@@ -112,15 +114,61 @@ class DictionaryManager private constructor(context: Context) {
      * Records a word the user picked from suggestions in Floris' own user dictionary. This is purely
      * local: it never writes to the Android system dictionary and never leaves the device. Words
      * learned here are included in backups through the normal user dictionary export.
+     *
+     * For phonetic layouts [shortcut] stores the raw Latin keystrokes, so the learned word can be
+     * suggested again from the same input.
      */
     @Synchronized
-    fun learnWord(word: String, locale: FlorisLocale): Boolean {
+    fun learnWord(word: String, locale: FlorisLocale, shortcut: String? = null): Boolean {
         val dao = florisUserDictionaryDao() ?: return false
-        val normalized = word.trim()
-        if (normalized.length < 2 || normalized.any { it.isWhitespace() } || !normalized.any { it.isLetter() }) {
+        val normalizedWord = word.trim()
+        if (normalizedWord.length < 2 || normalizedWord.any { it.isWhitespace() } ||
+            !normalizedWord.any { it.isLetter() }
+        ) {
             return false
         }
-        val existingEntries = dao.queryExact(normalized, locale)
+        val normalizedShortcut = shortcut?.trim()?.lowercase()?.takeIf {
+            it.length >= 2 && it.none { char -> char.isWhitespace() || char == ';' || char == ',' }
+        }
+        val existingEntries = dao.queryExact(normalizedWord, locale)
+
+        if (normalizedShortcut != null) {
+            val shortcutEntry = dao.queryShortcut(normalizedShortcut, locale)
+                .firstOrNull { it.word.equals(normalizedWord, ignoreCase = true) }
+            if (shortcutEntry != null) {
+                dao.update(
+                    shortcutEntry.copy(
+                        freq = (shortcutEntry.freq + 1).coerceIn(FREQUENCY_MIN, FREQUENCY_MAX),
+                    )
+                )
+                return true
+            }
+            // Reuse a shortcut-less entry instead of storing the same word twice.
+            val wordEntry = existingEntries.firstOrNull { it.shortcut.isNullOrBlank() }
+            if (wordEntry != null) {
+                dao.update(
+                    wordEntry.copy(
+                        freq = (wordEntry.freq + 1).coerceIn(FREQUENCY_MIN, FREQUENCY_MAX),
+                        shortcut = normalizedShortcut,
+                    )
+                )
+                return true
+            }
+            if (existingEntries.any { it.shortcut?.lowercase() == normalizedShortcut }) {
+                return false
+            }
+            dao.insert(
+                UserDictionaryEntry(
+                    id = 0,
+                    word = normalizedWord,
+                    freq = FREQUENCY_DEFAULT,
+                    locale = locale.localeTag(),
+                    shortcut = normalizedShortcut,
+                )
+            )
+            return true
+        }
+
         val existingWord = existingEntries.firstOrNull { it.shortcut.isNullOrBlank() }
         return when {
             existingWord != null -> {
@@ -130,7 +178,7 @@ class DictionaryManager private constructor(context: Context) {
             // A shortcut entry already maps to this word; do not create a duplicate on top of it.
             existingEntries.isNotEmpty() -> false
             else -> {
-                dao.insert(UserDictionaryEntry(0, normalized, FREQUENCY_DEFAULT, locale.localeTag(), null))
+                dao.insert(UserDictionaryEntry(0, normalizedWord, FREQUENCY_DEFAULT, locale.localeTag(), null))
                 true
             }
         }
