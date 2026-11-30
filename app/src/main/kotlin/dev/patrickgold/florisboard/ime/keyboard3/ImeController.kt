@@ -686,13 +686,28 @@ class ImeController(
         }
 
         fun handleUpdateSelection(newSelection: K3TextRange) {
-            val expected = expectedContentQueue.popUntilOrNull { it == newSelection }
-            if (expected != null) {
+            val expected = expectedContentQueue.popUntilOrNull { it.selection == newSelection }
+            if (expected != null && !expected.verifyText) {
                 flogDebug { "DEDUPLICATED!!1" }
                 return
             }
-            resetContent(newSelection, state.editor.getSurroundingText(50, 10))
+            val surroundingText = state.editor.getSurroundingText(50, 10)
+            if (expected != null && isSurroundingTextInSync(surroundingText)) {
+                // The selection callback was caused by our own edit and the editor text has caught
+                // up. Rebuilding K3 content here would be wasted work.
+                flogDebug { "DEDUPLICATED!!1" }
+                return
+            }
+            resetContent(newSelection, surroundingText)
             expectedContentQueue.push(state.content.selection)
+        }
+
+        /** Compares cached K3 text with a fresh native snapshot without rebuilding K3 content. */
+        private fun isSurroundingTextInSync(surroundingText: K3SurroundingText): Boolean {
+            val cached = state.content.surroundingText
+            return cached.textBefore == surroundingText.textBefore &&
+                cached.textSelected == surroundingText.textSelected &&
+                cached.textAfter == surroundingText.textAfter
         }
 
         /**
@@ -735,7 +750,23 @@ class ImeController(
             val selection = editor.getSelectionRange() ?: return
             val newSelection = K3TextRange(selection.start, selection.end)
             resetContent(newSelection, editor.getSurroundingText(50, 10))
-            expectedContentQueue.push(state.content.selection)
+            expectedContentQueue.push(state.content.selection, verifyText = true)
+        }
+
+        /**
+         * Commits a single typed character directly at the native cursor. K3's whole-context
+         * replacement is unreliable in browsers and other custom editors: after a backspace its
+         * cached text can lag by one character, so the next key would insert that character twice.
+         * Closing the composing region first makes this safe in editors that do support composing.
+         */
+        private fun commitTypedTextNatively(text: String): Boolean {
+            val editor = state.editor
+            if (editor.info.isRawInputEditor || text.isEmpty()) return false
+            editor.finishComposingText()
+            if (!editor.commitTextAtCursor(text)) return false
+            resyncContentAfterNativeEdit()
+            reevaluateInputShiftState()
+            return true
         }
 
         /**
@@ -767,7 +798,7 @@ class ImeController(
                     surroundingText = newSurrounding,
                 ),
             )
-            expectedContentQueue.push(newSelection)
+            expectedContentQueue.push(newSelection, verifyText = true)
         }
 
         /**
@@ -881,7 +912,7 @@ class ImeController(
                 replacePhoneticOutput(output)
                 phoneticLatin = raw
                 phoneticOutput = output
-                expectedContentQueue.push(state.content.selection)
+                expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
                 return
             }
@@ -912,9 +943,7 @@ class ImeController(
                 }
                 if (autoCandidate != null) {
                     emitCompletion(autoCandidate, forceAutoSpace = false)
-                    super.emitText(value)
-                    expectedContentQueue.push(state.content.selection)
-                    reevaluateInputShiftState()
+                    commitTypedTextNatively(value.toText())
                     return
                 }
                 // "hello ." -> "hello." is a common mistyped-punctuation case.
@@ -927,20 +956,13 @@ class ImeController(
                     }
                 }
             }
-            // Insert short ordinary output directly at the native cursor only for editors where
-            // composing is disabled. K3's whole-context replacement can insert a stale prefix in
-            // middle-of-text edits there (e.g. "IND VS NZ" becoming "IND VSINDIND VS NZ" after
-            // typing only "I"). In composing editors such as Joplin, a direct commit would replace
-            // K3's stale composing region and delete the previous word, so keep the K3 path there.
-            if (!state.editor.info.isRawInputEditor && !state.flags.isComposingEnabled &&
-                text.length <= MAX_NATIVE_INSERT_LENGTH && state.editor.commitTextAtCursor(text)
-            ) {
-                // resetContent inside resync already reevaluates capitalization.
-                resyncContentAfterNativeEdit()
-                return
-            }
+            // Single characters are always committed at the native cursor. K3's whole-context
+            // replacement can duplicate a character after a backspace when its cached text lags
+            // (e.g. "crim" + "s" becoming "crimss" in Bing). Closing any composing region first
+            // keeps this safe for editors that do support composing.
+            if (text.length == 1 && commitTypedTextNatively(text)) return
             super.emitText(value)
-            expectedContentQueue.push(state.content.selection)
+            expectedContentQueue.push(state.content.selection, verifyText = true)
             reevaluateInputShiftState()
         }
 
@@ -1152,7 +1174,7 @@ class ImeController(
                     charsBefore = 0,
                     charsAfter = 1, // TODO
                 )
-                expectedContentQueue.push(state.content.selection)
+                expectedContentQueue.push(state.content.selection, verifyText = true)
             }
         }
 
@@ -1217,7 +1239,7 @@ class ImeController(
                 state.editor.finishComposingText()
                 state.editor.commitTextAtCursor(finalText)
                 resyncContentAfterNativeEdit()
-                expectedContentQueue.push(state.content.selection)
+                expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
             } else {
                 emitText(finalText.asK3String())
@@ -1284,7 +1306,7 @@ class ImeController(
                         inputContext = newInputContext,
                     ),
                 )
-                expectedContentQueue.push(state.content.selection)
+                expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
                 state.editor.replaceText(range, newSurroundingText.textBefore, newSelection, newComposition)
                 true
@@ -1295,7 +1317,7 @@ class ImeController(
                     deletePrecisely(currentWordLength, OperationUnit.CHARACTERS)
                     reevaluateInputShiftState()
                     super.emitText(finalText.asK3String())
-                    expectedContentQueue.push(state.content.selection)
+                    expectedContentQueue.push(state.content.selection, verifyText = true)
                     reevaluateInputShiftState()
                 } else {
                     // Some plain-text web editors keep the word but drop the trailing space from a
@@ -1433,9 +1455,6 @@ class ImeController(
     companion object {
         private val NEWLINE_SEQ = "\n".asK3String()
         private val SPACE_SEQ = " ".asK3String()
-        // Ordinary key output is one code point; allow a few for transforms and auto-space, but keep
-        // longer/glide/pasted text on the K3 path where whole-context handling is intentional.
-        private const val MAX_NATIVE_INSERT_LENGTH = 16
     }
 }
 
@@ -1453,10 +1472,12 @@ fun interface EmitInterceptor {
     fun onEmit(value: K3StringOrDescriptor)
 }
 
-private class ExpectedContentQueue {
-    private val list = mutableListOf<K3TextRange>()
+private data class ExpectedContent(val selection: K3TextRange, val verifyText: Boolean = false)
 
-    fun popUntilOrNull(predicate: (K3TextRange) -> Boolean): K3TextRange? {
+private class ExpectedContentQueue {
+    private val list = mutableListOf<ExpectedContent>()
+
+    fun popUntilOrNull(predicate: (ExpectedContent) -> Boolean): ExpectedContent? {
         while (list.isNotEmpty()) {
             val item = list.removeAt(0)
             if (predicate(item)) return item
@@ -1464,8 +1485,8 @@ private class ExpectedContentQueue {
         return null
     }
 
-    fun push(selection: K3TextRange) {
-        list.add(selection)
+    fun push(selection: K3TextRange, verifyText: Boolean = false) {
+        list.add(ExpectedContent(selection, verifyText))
         while (list.size > 8) {
             list.removeAt(0)
         }
