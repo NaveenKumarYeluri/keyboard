@@ -292,6 +292,11 @@ class NlpManager(context: Context) {
         return runBlocking { getSuggestionProvider(subtype).getFrequencyForWord(subtype, word) }
     }
 
+    /** Resolves an exact raw phonetic buffer to its bundled canonical Telugu word. */
+    fun resolvePhoneticAlias(subtype: Subtype, raw: String): String? {
+        return latinLanguageProvider.resolveAlias(subtype.primaryLocale, raw)
+    }
+
     /** Suspend variant of the glide interop API, safe to call from the pointer event coroutine. */
     suspend fun glideCandidates(
         subtype: Subtype,

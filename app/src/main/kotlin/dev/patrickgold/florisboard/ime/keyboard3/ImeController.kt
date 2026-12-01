@@ -907,6 +907,13 @@ class ImeController(
         private val isTeluguPhonetic: Boolean
             get() = activeLayoutId == "telugu-phonetic"
 
+        /** Prefers a known dictionary spelling over the rule-based transliteration while composing. */
+        private fun phoneticOutputFor(raw: String): String {
+            val subtype = FlorisApplication.getHack().subtypeManager.value.activeSubtype
+            return runCatching { nlpManager.resolvePhoneticAlias(subtype, raw) }.getOrNull()
+                ?: TeluguPhoneticTransliterator.transliterate(raw)
+        }
+
         /**
          * Replaces the Telugu output for the current raw Latin buffer entirely in the native editor.
          * K3's whole-context emit marks the completed word as composing, which makes the next
@@ -931,7 +938,7 @@ class ImeController(
             val text = value.toText()
             if (isTeluguPhonetic && text.length == 1 && text[0].let { it in 'a'..'z' || it in 'A'..'Z' }) {
                 val raw = phoneticLatin + text.lowercase()
-                val output = TeluguPhoneticTransliterator.transliterate(raw)
+                val output = phoneticOutputFor(raw)
                 replacePhoneticOutput(output)
                 updatePhoneticLatin(raw)
                 phoneticOutput = output
@@ -1122,7 +1129,7 @@ class ImeController(
             }
             if (isTeluguPhonetic && phoneticLatin.isNotEmpty()) {
                 val raw = phoneticLatin.dropLast(1)
-                val output = TeluguPhoneticTransliterator.transliterate(raw)
+                val output = phoneticOutputFor(raw)
                 replacePhoneticOutput(output)
                 updatePhoneticLatin(raw)
                 phoneticOutput = output

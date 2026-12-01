@@ -35,6 +35,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.florisboard.lib.android.readText
 import org.k3lp.runtime.K3Content
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -63,6 +64,14 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         private const val GLIDE_MAX_EDIT_DISTANCE_LONG = 3
         private const val GLIDE_CONFIDENCE_DECAY_PER_DISTANCE = 0.45
 
+        // The bundled Telugu lexicon is much larger than the English sample dictionary. Prefix
+        // lookups use a sorted index instead of scanning every entry on each keystroke.
+        private const val MAX_PREFIX_RESULTS = 256
+        private const val MAX_FUZZY_PREFIX_SCAN = 3000
+        private const val MAX_TOTAL_FUZZY_SCAN = 9000
+        private const val MAX_FUZZY_RESULTS = 48
+        private const val MIN_FUZZY_PREFIX_LENGTH = 3
+
         private const val DICT_ASSET_PATH = "ime/dict"
 
         private val DEFAULT_DICTIONARY = Dictionary(emptyMap(), 255)
@@ -74,16 +83,39 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         runCatching { DictionaryManager.default() }.getOrNull()
     }
 
-    private class Dictionary(val words: Map<String, Int>, val maxFrequency: Int)
+    private data class AliasCorrection(val alias: String, val word: String, val distance: Int)
+
+    /** Sorted lookup for prefix completions without scanning the whole asset. */
+    private class PrefixIndex<V>(entries: Map<String, V>) {
+        private val sorted = TreeMap<String, V>().apply { putAll(entries) }
+
+        fun get(key: String): V? = sorted[key]
+
+        fun withPrefix(prefix: String, limit: Int): Sequence<Map.Entry<String, V>> {
+            if (prefix.isEmpty() || limit <= 0) return emptySequence()
+            return sorted.tailMap(prefix, true).entries.asSequence()
+                .takeWhile { it.key.startsWith(prefix) }
+                .take(limit)
+        }
+    }
+
+    private class Dictionary(val words: Map<String, Int>, val maxFrequency: Int) {
+        val prefixes = PrefixIndex(words)
+    }
+
+    /** Romanized aliases with forward, reverse and prefix indexes. */
+    private class AliasIndex(entries: Map<String, String>) {
+        val aliases: Map<String, String> = entries
+        val prefixes = PrefixIndex(entries)
+        val byWord: Map<String, List<String>> = entries.entries.groupBy({ it.value }) { it.key }
+    }
 
     // Frequency dictionaries, indexed by language code. Loaded lazily per language on preload or first lookup.
     private val dictionaries = ConcurrentHashMap<String, Dictionary>()
     private val wordDataSerializer = MapSerializer(String.serializer(), Int.serializer())
 
     // Romanized aliases for the Telugu phonetic layout: raw Latin word -> canonical Telugu word.
-    private val aliasDictionaries = ConcurrentHashMap<String, Map<String, String>>()
-    // Reverse index used to check whether a context candidate matches the raw word being typed.
-    private val aliasesByWord = ConcurrentHashMap<String, Map<String, List<String>>>()
+    private val aliasDictionaries = ConcurrentHashMap<String, AliasIndex>()
     private val aliasDataSerializer = MapSerializer(String.serializer(), String.serializer())
 
     override val providerId = ProviderId
@@ -116,14 +148,14 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         return dictionaries.computeIfAbsent(language) { loadDictionary(it) }
     }
 
-    private fun loadAliases(language: String): Map<String, String> {
+    private fun loadAliases(language: String): AliasIndex {
         return runCatching {
             val rawData = appContext.assets.readText("$DICT_ASSET_PATH/${language}_aliases.json")
-            Json.decodeFromString(aliasDataSerializer, rawData)
-        }.getOrDefault(emptyMap())
+            AliasIndex(Json.decodeFromString(aliasDataSerializer, rawData))
+        }.getOrDefault(AliasIndex(emptyMap()))
     }
 
-    private fun getAliases(language: String): Map<String, String> {
+    private fun getAliasIndex(language: String): AliasIndex {
         return aliasDictionaries.computeIfAbsent(language) { loadAliases(it) }
     }
 
@@ -139,10 +171,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (word.startsWith(typed)) return true
         if (!typed.all { it in 'a'..'z' || it == '\'' }) return false
 
-        val byWord = aliasesByWord.computeIfAbsent(locale.language) { language ->
-            getAliases(language).entries.groupBy({ it.value }) { it.key }
-        }
-        for (alias in byWord[word].orEmpty()) {
+        val index = getAliasIndex(locale.language)
+        for (alias in index.byWord[word].orEmpty()) {
             if (alias.startsWith(typed) || typed.startsWith(alias)) return true
             val sharedPrefix = alias.zip(typed).takeWhile { (a, b) -> a == b }.size
             if (sharedPrefix >= 6) return true
@@ -161,13 +191,25 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val normalizedWord = word.lowercase(locale)
         if (normalizedWord == typed && isKnownWord(typed, locale)) return true
         if (!typed.all { it in 'a'..'z' || it == '\'' }) return false
-        return getAliases(locale.language)[typed]?.lowercase(locale) == normalizedWord
+        return getAliasIndex(locale.language).aliases[typed]?.lowercase(locale) == normalizedWord
+    }
+
+    /**
+     * Resolves an exact raw Latin buffer to its canonical Telugu word. The keyboard uses this
+     * while composing so a known word is displayed correctly before the user taps a candidate.
+     */
+    fun resolveAlias(locale: FlorisLocale, input: String): String? {
+        val typed = input.lowercase(locale)
+        if (typed.isEmpty() || !typed.all { it in 'a'..'z' || it == '\'' }) return null
+        // Do not load a large asset on the keyboard thread. Preload populates this map; until then
+        // the rule-based transliterator is used and suggestions still work once preload completes.
+        return aliasDictionaries[locale.language]?.aliases?.get(typed)
     }
 
     override suspend fun preload(subtype: Subtype) = withContext(Dispatchers.IO) {
         val language = subtype.primaryLocale.language
         getDictionary(language)
-        getAliases(language)
+        getAliasIndex(language)
         Unit
     }
 
@@ -288,20 +330,19 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // 2. Prefix completions of the currently typed word. Strongly prefer completions close in
         // length so "swi" offers swim/swift/swipe before much longer high-frequency words such as
         // "switzerland" or "swimming".
-        for ((word, frequency) in dictionary.words) {
-            if (word.length > composingWord.length && word.startsWith(composingWord)) {
-                candidates.getOrPut(word) {
-                    computeBaseConfidence(frequency, dictionary) *
-                        prefixProximity(word.length - composingWord.length)
-                }
+        for ((word, frequency) in dictionary.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
+            if (word.length == composingWord.length) continue
+            candidates.getOrPut(word) {
+                computeBaseConfidence(frequency, dictionary) *
+                    prefixProximity(word.length - composingWord.length)
             }
         }
 
         // 3. Romanized aliases used by the Telugu phonetic layout. The editor shows transliterated
         // Telugu, but the suggestion query is the raw Latin word the user typed.
-        val aliases = getAliases(locale.language)
-        if (aliases.isNotEmpty() && isLatinInput) {
-            aliases[composingWord]?.let { word ->
+        val aliasIndex = getAliasIndex(locale.language)
+        if (aliasIndex.aliases.isNotEmpty() && isLatinInput) {
+            aliasIndex.aliases[composingWord]?.let { word ->
                 val frequency = dictionary.words[word] ?: 255
                 candidates[word] = maxOf(
                     candidates.getOrDefault(word, 0.0),
@@ -309,26 +350,28 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 )
                 aliasInputWords.add(word)
             }
-            for ((alias, word) in aliases) {
-                if (alias.length > composingWord.length && alias.startsWith(composingWord)) {
-                    val frequency = dictionary.words[word] ?: 128
-                    candidates[word] = maxOf(
-                        candidates.getOrDefault(word, 0.0),
-                        computeBaseConfidence(frequency, dictionary) *
-                            prefixProximity(alias.length - composingWord.length),
-                    )
-                    aliasInputWords.add(word)
-                } else if (!typedWordIsKnown && composingWord.length >= 4) {
-                    val maxDist = if (composingWord.length >= 7) 2 else 1
-                    val dist = boundedLevenshteinDistance(composingWord, alias, maxDist) ?: continue
-                    if (dist in 1..maxDist) {
-                        val frequency = dictionary.words[word] ?: 128
-                        val confidence = computeBaseConfidence(frequency, dictionary) *
-                            (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * dist)
-                        if (confidence > 0.1) {
-                            candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence)
-                            aliasInputWords.add(word)
-                        }
+            for ((alias, word) in aliasIndex.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
+                if (alias.length == composingWord.length) continue
+                val frequency = dictionary.words[word] ?: 128
+                candidates[word] = maxOf(
+                    candidates.getOrDefault(word, 0.0),
+                    computeBaseConfidence(frequency, dictionary) *
+                        prefixProximity(alias.length - composingWord.length),
+                )
+                aliasInputWords.add(word)
+            }
+            // Long words are often typed with one natural spelling mistake or a shorter vowel.
+            // Search only aliases sharing a long prefix instead of comparing the whole asset.
+            if (!typedWordIsKnown && composingWord.length >= 3) {
+                val maxDist = if (composingWord.length >= 7) 2 else 1
+                for (correction in findAliasCorrections(composingWord, aliasIndex, maxDist)) {
+                    val frequency = dictionary.words[correction.word] ?: 128
+                    val confidence = computeBaseConfidence(frequency, dictionary) *
+                        (1.0 - CONFIDENCE_DECAY_PER_DISTANCE * correction.distance)
+                    if (confidence > 0.1) {
+                        candidates[correction.word] =
+                            maxOf(candidates.getOrDefault(correction.word, 0.0), confidence)
+                        aliasInputWords.add(correction.word)
                     }
                 }
             }
@@ -440,24 +483,23 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         }
 
         // Telugu phonetic glides produce raw Latin sequences; aliases map them to canonical Telugu words.
-        val aliases = getAliases(locale.language)
-        if (typed.all { it in 'a'..'z' || it == '\'' }) {
-            aliases[typed]?.let { word ->
+        val aliasIndex = getAliasIndex(locale.language)
+        if (aliasIndex.aliases.isNotEmpty() && typed.all { it in 'a'..'z' || it == '\'' }) {
+            aliasIndex.aliases[typed]?.let { word ->
                 val frequency = dictionary.words[word] ?: 255
                 candidates[word] = maxOf(
                     candidates.getOrDefault(word, 0.0),
                     maxOf(computeBaseConfidence(frequency, dictionary), 0.99),
                 )
             }
-            for ((alias, word) in aliases) {
-                if (alias.length < typed.length - maxDistance || alias.length > typed.length + maxDistance) continue
-                val distance = boundedLevenshteinDistance(typed, alias, maxDistance) ?: continue
-                val prefix = sharedPrefixLength(alias, typed)
-                val frequency = dictionary.words[word] ?: 128
+            for (correction in findAliasCorrections(typed, aliasIndex, maxDistance)) {
+                val prefix = sharedPrefixLength(correction.alias, typed)
+                val frequency = dictionary.words[correction.word] ?: 128
                 val confidence = computeBaseConfidence(frequency, dictionary) *
-                    (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * distance) *
+                    (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * correction.distance) *
                     (1.0 + 0.05 * prefix)
-                candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence.coerceIn(0.01, 1.0))
+                candidates[correction.word] =
+                    maxOf(candidates.getOrDefault(correction.word, 0.0), confidence.coerceIn(0.01, 1.0))
             }
         }
 
@@ -483,6 +525,39 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     override suspend fun destroy() {
         // Here we have the chance to de-allocate memory and finish our work. However this might never be called if
         // the app process is killed (which will most likely always be the case).
+    }
+
+    /**
+     * Finds close romanized aliases by searching progressively shorter prefixes. This keeps long
+     * Telugu words correctable without comparing the typed word to every alias in the asset.
+     */
+    private fun findAliasCorrections(
+        typed: String,
+        index: AliasIndex,
+        maxDistance: Int,
+    ): List<AliasCorrection> {
+        val found = mutableListOf<AliasCorrection>()
+        val seenAliases = HashSet<String>()
+        val shortestPrefix = minOf(MIN_FUZZY_PREFIX_LENGTH, typed.length)
+        var totalScanned = 0
+
+        for (prefixLength in typed.length - 1 downTo shortestPrefix) {
+            val prefix = typed.take(prefixLength)
+            for ((alias, word) in index.prefixes.withPrefix(prefix, MAX_FUZZY_PREFIX_SCAN)) {
+                if (++totalScanned > MAX_TOTAL_FUZZY_SCAN) break
+                if (!seenAliases.add(alias)) continue
+                if (abs(alias.length - typed.length) > maxDistance) continue
+                val distance = boundedLevenshteinDistance(typed, alias, maxDistance) ?: continue
+                if (distance > 0) {
+                    found.add(AliasCorrection(alias, word, distance))
+                }
+            }
+            if (totalScanned > MAX_TOTAL_FUZZY_SCAN) break
+        }
+
+        return found
+            .sortedWith(compareBy<AliasCorrection> { it.distance }.thenBy { it.alias.length })
+            .take(MAX_FUZZY_RESULTS)
     }
 
     private fun sharedPrefixLength(a: String, b: String): Int {

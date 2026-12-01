@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Generate the bundled Telugu suggestion assets.
 
-The model is derived from the bigram and trigram frequency lists published in
-wasi-master/wmkeyboard-data, then augmented with common greetings that are rare
-in that corpus but important in everyday typing (for example birthday wishes).
-The dictionary and romanized alias files receive the same curated additions so
-phonetic and native Telugu typing can both reach those words.
+The lexicon is derived from the Telugu word-frequency list published in
+wasi-master/wmkeyboard-data. Romanized aliases are generated from that lexicon
+and reconciled with the repository's romanized frequency list, so long phonetic
+words have real dictionary candidates instead of only rule-based output.
+
+The context model comes from the same repository's bigram and trigram lists,
+augmented with common greetings that are rare in that corpus but important in
+everyday typing (for example birthday wishes).
 
 Everything is written into APK assets. The keyboard never contacts the network
 or uploads typed text at runtime.
@@ -16,6 +19,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import math
 import unicodedata
 import urllib.request
 from collections import defaultdict
@@ -27,6 +31,9 @@ DICTIONARY = ROOT / "app/src/main/assets/ime/dict/te.json"
 ALIASES = ROOT / "app/src/main/assets/ime/dict/te_aliases.json"
 OUTPUT = ROOT / "app/src/main/assets/ime/nlp/te_context.json"
 
+MAX_DICTIONARY_WORDS = 60000
+MAX_WORD_LENGTH = 32
+MIN_ROMAN_ALIAS_FREQUENCY = 2
 MAX_BIGRAM_CONTEXTS = 6000
 MAX_TRIGRAM_CONTEXTS = 12000
 TOP_NEXT_WORDS = 10
@@ -66,11 +73,37 @@ CURATED_DICTIONARY = {
     "శుభరాత్రి": 165,
     "శుభయాత్ర": 160,
     "క్షమించండి": 170,
+    "ధన్యవాదాలు": 160,
+    "ధన్యవాదములు": 150,
+    "బాగుంది": 160,
+    "చేయలి": 150,
+    "చేయాలి": 150,
+    "చాలా": 150,
 }
 
 # Common romanizations, including the spellings people actually type rather
 # than only a strict transliteration of each Telugu word.
 CURATED_ALIASES = {
+    "namaste": "నమస్తే",
+    "namasthe": "నమస్తే",
+    "namasthee": "నమస్తే",
+    "namasthi": "నమస్తే",
+    "manishi": "మనిషి",
+    "telugu": "తెలుగు",
+    "kooda": "కూడా",
+    "koodaa": "కూడా",
+    "mariyu": "మరియు",
+    "oka": "ఒక",
+    "ee": "ఈ",
+    "i": "ఈ",
+    "dhanyavadalu": "ధన్యవాదాలు",
+    "dhanyavaadalu": "ధన్యవాదాలు",
+    "dhanyavadamulu": "ధన్యవాదములు",
+    "bagundhi": "బాగుంది",
+    "bagundi": "బాగుంది",
+    "cheyali": "చేయలి",
+    "cheyaali": "చేయాలి",
+    "chala": "చాలా",
     "puttinaroju": "పుట్టినరోజు",
     "puttinarooju": "పుట్టినరోజు",
     "puttinarodju": "పుట్టినరోజు",
@@ -185,30 +218,295 @@ CURATED_CONTEXTS = {
     },
 }
 
+CONSONANTS = {
+    "\u0c15": "k", "\u0c16": "kh", "\u0c17": "g", "\u0c18": "gh",
+    "\u0c19": "ng", "\u0c1a": "c", "\u0c1b": "ch", "\u0c1c": "j",
+    "\u0c1d": "jh", "\u0c1e": "ny", "\u0c1f": "t", "\u0c20": "th",
+    "\u0c21": "d", "\u0c22": "dh", "\u0c23": "n", "\u0c24": "t",
+    "\u0c25": "th", "\u0c26": "d", "\u0c27": "dh", "\u0c28": "n",
+    "\u0c2a": "p", "\u0c2b": "ph", "\u0c2c": "b", "\u0c2d": "bh",
+    "\u0c2e": "m", "\u0c2f": "y", "\u0c30": "r", "\u0c32": "l",
+    "\u0c33": "l", "\u0c35": "v", "\u0c36": "sh", "\u0c37": "sh",
+    "\u0c38": "s", "\u0c39": "h",
+}
+VOWEL_SIGNS = {
+    "\u0c3e": "a", "\u0c3f": "i", "\u0c40": "ii", "\u0c41": "u",
+    "\u0c42": "uu", "\u0c43": "ri", "\u0c44": "rri", "\u0c46": "e",
+    "\u0c47": "ee", "\u0c48": "ai", "\u0c4a": "o", "\u0c4b": "oo",
+    "\u0c4c": "au",
+}
+STANDALONE_VOWELS = {
+    "\u0c05": "a", "\u0c06": "aa", "\u0c07": "i", "\u0c08": "ee",
+    "\u0c09": "u", "\u0c0a": "oo", "\u0c0b": "ri", "\u0c0c": "rri",
+    "\u0c0e": "e", "\u0c0f": "ee", "\u0c10": "ai", "\u0c12": "o",
+    "\u0c13": "oo", "\u0c14": "au",
+}
+
+ROMAN_CLUSTERS = [
+    ("ksh", "\u0c15\u0c4d\u0c37"), ("jny", "\u0c1c\u0c4d\u0c1e"),
+    ("sth", "\u0c38\u0c4d\u0c24"), ("st", "\u0c38\u0c4d\u0c24"),
+    ("thr", "\u0c25\u0c4d\u0c30"), ("khr", "\u0c16\u0c4d\u0c30"),
+    ("ghr", "\u0c18\u0c4d\u0c30"), ("ndh", "\u0c28\u0c4d\u0c27"),
+    ("bhr", "\u0c2d\u0c4d\u0c30"), ("mbh", "\u0c2e\u0c4d\u0c2d"),
+    ("kr", "\u0c15\u0c4d\u0c30"), ("gr", "\u0c17\u0c4d\u0c30"),
+    ("tr", "\u0c24\u0c4d\u0c30"), ("dr", "\u0c26\u0c4d\u0c30"),
+    ("dhr", "\u0c27\u0c4d\u0c30"), ("nr", "\u0c28\u0c4d\u0c30"),
+    ("pr", "\u0c2a\u0c4d\u0c30"), ("br", "\u0c2c\u0c4d\u0c30"),
+    ("mr", "\u0c2e\u0c4d\u0c30"), ("vr", "\u0c35\u0c4d\u0c30"),
+    ("sr", "\u0c38\u0c4d\u0c30"), ("hr", "\u0c39\u0c4d\u0c30"),
+    ("nd", "\u0c28\u0c4d\u0c26"),
+]
+ROMAN_CONSONANTS = [
+    ("tth", "\u0c20"), ("ddh", "\u0c22"), ("chh", "\u0c1b"),
+    ("shh", "\u0c37"), ("kh", "\u0c16"), ("gh", "\u0c18"),
+    ("ng", "\u0c19"), ("ch", "\u0c1b"), ("jh", "\u0c1d"),
+    ("ny", "\u0c1e"), ("tt", "\u0c1f"), ("th", "\u0c25"),
+    ("dd", "\u0c21"), ("dh", "\u0c27"), ("nn", "\u0c23"),
+    ("ph", "\u0c2b"), ("bh", "\u0c2d"), ("ll", "\u0c33"),
+    ("sh", "\u0c36"), ("k", "\u0c15"), ("g", "\u0c17"),
+    ("c", "\u0c1a"), ("j", "\u0c1c"), ("t", "\u0c24"),
+    ("d", "\u0c26"), ("n", "\u0c28"), ("p", "\u0c2a"),
+    ("b", "\u0c2c"), ("m", "\u0c2e"), ("y", "\u0c2f"),
+    ("r", "\u0c30"), ("l", "\u0c32"), ("v", "\u0c35"),
+    ("s", "\u0c38"), ("h", "\u0c39"), ("f", "\u0c2b"),
+    ("w", "\u0c35"), ("z", "\u0c1c"),
+]
+ROMAN_SIGNS = [
+    ("aa", "\u0c3e"), ("ee", "\u0c47"), ("oo", "\u0c4b"),
+    ("ai", "\u0c48"), ("au", "\u0c4c"), ("ou", "\u0c4c"),
+    ("ri", "\u0c43"), ("i", "\u0c3f"), ("u", "\u0c41"),
+    ("e", "\u0c46"), ("o", "\u0c4a"), ("a", ""),
+]
+ROMAN_STANDALONE = [
+    ("aa", "\u0c06"), ("ee", "\u0c08"), ("oo", "\u0c13"),
+    ("ai", "\u0c10"), ("au", "\u0c14"), ("ou", "\u0c14"),
+    ("ri", "\u0c0b"), ("a", "\u0c05"), ("i", "\u0c07"),
+    ("u", "\u0c09"), ("e", "\u0c0f"), ("o", "\u0c12"),
+]
+ROMAN_CLUSTERS.sort(key=lambda item: -len(item[0]))
+ROMAN_CONSONANTS.sort(key=lambda item: -len(item[0]))
+ROMAN_SIGNS.sort(key=lambda item: -len(item[0]))
+ROMAN_STANDALONE.sort(key=lambda item: -len(item[0]))
+
 
 def read_gzip(name: str):
-    with urllib.request.urlopen(f"{BASE_URL}/{name}", timeout=60) as response:
+    with urllib.request.urlopen(f"{BASE_URL}/{name}", timeout=120) as response:
         compressed = gzip.GzipFile(fileobj=io.BytesIO(response.read()), mode="rb")
         return io.TextIOWrapper(compressed, encoding="utf-8")
 
 
+def frequency_parts(line: str) -> tuple[str, int] | None:
+    parts = line.rstrip("\n").rsplit(" ", 1)
+    if len(parts) != 2:
+        return None
+    try:
+        return parts[0], int(parts[1])
+    except ValueError:
+        return None
+
+
+def load_frequency_dictionary() -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for line in read_gzip("te_full.txt.gz"):
+        parsed = frequency_parts(line)
+        if parsed is None:
+            continue
+        word, count = parsed
+        word = unicodedata.normalize("NFC", word)
+        if not 1 <= len(word) <= MAX_WORD_LENGTH:
+            continue
+        if not all("\u0c00" <= char <= "\u0c7f" for char in word):
+            continue
+        if not any("\u0c05" <= char <= "\u0c39" for char in word):
+            continue
+        counts[word] = max(counts.get(word, 0), count)
+
+    top = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:MAX_DICTIONARY_WORDS]
+    maximum = max((count for _, count in top), default=1)
+    divisor = math.log1p(maximum)
+    dictionary = {
+        word: max(1, min(SCALE, round(20 + 200 * math.log1p(count) / divisor)))
+        for word, count in top
+    }
+    return dictionary
+
+
+def load_roman_frequencies() -> dict[str, int]:
+    frequencies: dict[str, int] = {}
+    for line in read_gzip("te_rom_v2.txt.gz"):
+        parsed = frequency_parts(line)
+        if parsed is None:
+            continue
+        alias = parsed[0].lower()
+        if not 1 <= len(alias) <= MAX_WORD_LENGTH:
+            continue
+        if not all(char.isascii() and (char.isalpha() or char == "'") for char in alias):
+            continue
+        frequencies[alias] = max(frequencies.get(alias, 0), parsed[1])
+    return frequencies
+
+
+def telugu_to_roman(word: str, doubled: bool = False, anusvara_n: bool = False) -> str:
+    out: list[str] = []
+    previous_was_consonant = False
+    for char in word:
+        if char in CONSONANTS:
+            base = CONSONANTS[char]
+            if doubled and previous_was_consonant and out and out[-1].endswith(base):
+                out.append(base)
+            out.append(base)
+            previous_was_consonant = True
+        elif char in VOWEL_SIGNS:
+            out.append(VOWEL_SIGNS[char])
+            previous_was_consonant = False
+        elif char in STANDALONE_VOWELS:
+            out.append(STANDALONE_VOWELS[char])
+            previous_was_consonant = False
+        elif char == "\u0c02":
+            out.append("n" if anusvara_n else "m")
+            previous_was_consonant = False
+        elif char == "\u0c03":
+            out.append("h")
+            previous_was_consonant = False
+        elif char == "\u0c4d":
+            previous_was_consonant = True
+        elif char.isdigit():
+            out.append(char)
+            previous_was_consonant = False
+    return "".join(out)
+
+
+def consonant_for(key: str, variant: int) -> str:
+    base = next((glyph for roman, glyph in ROMAN_CONSONANTS if roman == key), "")
+    if key == "th":
+        return "\u0c24" if variant in (1, 2, 3) else "\u0c25"
+    if key == "t":
+        return "\u0c1f" if variant in (1, 3) else "\u0c24"
+    if key == "d":
+        return "\u0c21" if variant in (2, 3) else "\u0c26"
+    if key == "sh":
+        return "\u0c37" if variant in (1, 2) else "\u0c36"
+    if key == "n":
+        return "\u0c23" if variant in (1, 3) else "\u0c28"
+    return base
+
+
+def sign_for(key: str, variant: int) -> str:
+    base = next((glyph for roman, glyph in ROMAN_SIGNS if roman == key), "")
+    if key == "i" and variant in (1, 2):
+        return "\u0c47"
+    if key == "u" and variant in (1, 2):
+        return "\u0c4b"
+    return base
+
+
+def standalone_for(key: str, variant: int) -> str:
+    base = next((glyph for roman, glyph in ROMAN_STANDALONE if roman == key), "")
+    if key == "i" and variant in (1, 2):
+        return "\u0c08"
+    if key == "u" and variant in (1, 2):
+        return "\u0c13"
+    return base
+
+
+def roman_to_telugu(raw: str, variant: int = 0) -> str:
+    raw = raw.lower()
+    out: list[str] = []
+    index = 0
+    while index < len(raw):
+        cluster = next((item for item in ROMAN_CLUSTERS if raw.startswith(item[0], index)), None)
+        if cluster is not None:
+            out.append(cluster[1])
+            index += len(cluster[0])
+            sign = next((item for item in ROMAN_SIGNS if raw.startswith(item[0], index)), None)
+            if sign is not None:
+                out.append(sign_for(sign[0], variant))
+                index += len(sign[0])
+            continue
+
+        consonant = next((item for item in ROMAN_CONSONANTS if raw.startswith(item[0], index)), None)
+        if consonant is not None:
+            out.append(consonant_for(consonant[0], variant))
+            index += len(consonant[0])
+            sign = next((item for item in ROMAN_SIGNS if raw.startswith(item[0], index)), None)
+            if sign is not None:
+                out.append(sign_for(sign[0], variant))
+                index += len(sign[0])
+            elif consonant[0] == "m" and index == len(raw):
+                out.append("\u0c02")
+            else:
+                out.append("\u0c4d")
+            continue
+
+        vowel = next((item for item in ROMAN_STANDALONE if raw.startswith(item[0], index)), None)
+        if vowel is not None:
+            out.append(standalone_for(vowel[0], variant))
+            index += len(vowel[0])
+            continue
+
+        out.append(raw[index])
+        index += 1
+    return "".join(out)
+
+
+def valid_alias(alias: str) -> bool:
+    return (
+        1 <= len(alias) <= MAX_WORD_LENGTH
+        and all(char.isascii() and (char.isalpha() or char == "'") for char in alias)
+    )
+
+
+def build_aliases(dictionary: dict[str, int], roman_frequencies: dict[str, int]) -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    for alias, word in CURATED_ALIASES.items():
+        if word in dictionary:
+            aliases[alias] = word
+
+    # Higher-frequency dictionary words win when a short romanization is ambiguous.
+    for word in sorted(dictionary, key=lambda item: (-dictionary[item], item)):
+        variants = {
+            telugu_to_roman(word),
+            telugu_to_roman(word, doubled=True),
+            telugu_to_roman(word, anusvara_n=True),
+            telugu_to_roman(word, doubled=True, anusvara_n=True),
+        }
+        for alias in sorted(variants, key=lambda item: (len(item), item)):
+            if valid_alias(alias):
+                aliases.setdefault(alias, word)
+
+    # Reconcile real romanized spellings from the companion corpus. These catch
+    # natural spellings that strict transliteration of the Telugu form misses.
+    for alias, _ in sorted(roman_frequencies.items(), key=lambda item: (-item[1], item[0])):
+        if alias in aliases or not valid_alias(alias):
+            continue
+        for variant in range(4):
+            word = roman_to_telugu(alias, variant)
+            if word in dictionary:
+                aliases[alias] = word
+                break
+
+    for alias, word in CURATED_ALIASES.items():
+        if word in dictionary:
+            aliases[alias] = word
+    return aliases
+
+
 def load_ngrams(name: str, n: int, allowed: set[str]) -> dict[str, dict[str, int]]:
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    with read_gzip(name) as source:
-        for line in source:
-            parts = line.rstrip("\n").split(" ")
-            if len(parts) != n + 1:
-                continue
-            words = [unicodedata.normalize("NFC", word) for word in parts[:n]]
-            try:
-                count = int(parts[n])
-            except ValueError:
-                continue
-            next_word = words[-1]
-            if next_word not in allowed:
-                continue
-            context = "|".join(words[:-1])
-            counts[context][next_word] += count
+    for line in read_gzip(name):
+        parts = line.rstrip("\n").split(" ")
+        if len(parts) != n + 1:
+            continue
+        words = [unicodedata.normalize("NFC", word) for word in parts[:n]]
+        try:
+            count = int(parts[n])
+        except ValueError:
+            continue
+        next_word = words[-1]
+        if next_word not in allowed:
+            continue
+        context = "|".join(words[:-1])
+        counts[context][next_word] += count
     return counts
 
 
@@ -235,13 +533,12 @@ def write_json(path: Path, value: object) -> None:
 
 
 def main() -> None:
-    dictionary = json.loads(DICTIONARY.read_text(encoding="utf-8-sig"))
+    dictionary = load_frequency_dictionary()
     for word, frequency in CURATED_DICTIONARY.items():
         dictionary[word] = max(dictionary.get(word, 0), frequency)
 
-    aliases = json.loads(ALIASES.read_text(encoding="utf-8-sig"))
-    for alias, word in CURATED_ALIASES.items():
-        aliases.setdefault(alias, word)
+    roman_frequencies = load_roman_frequencies()
+    aliases = build_aliases(dictionary, roman_frequencies)
 
     allowed = set(dictionary)
     bigrams = load_ngrams("te_bigrams.txt.gz", 2, allowed)
