@@ -361,18 +361,33 @@ class ImeController(
     }
 
     /**
-     * Gecko web text fields and Joplin's note editor frequently leave composing regions and cursor
-     * updates out of sync with the JavaScript editor. That can surface as stray characters, vanished
-     * words on space, or text that cannot be deleted. The offline suggestion pipeline already
-     * supports non-composing editors, so disable composing for these editors and drive suggestions
-     * from surrounding text instead.
+     * Web text fields and custom editors frequently leave composing regions and cursor updates out
+     * of sync with the editor itself. That can surface as stray characters, vanished words on space,
+     * or text that cannot be deleted. The offline suggestion pipeline already supports non-composing
+     * editors, so disable composing for these editors and drive suggestions from surrounding text.
+     *
+     * Chromium/WebView editors are the important case for backspace: after we install a composing
+     * region over the current word, a delete inside that region can be dropped and the next edit
+     * resurrects the character. In Bing this looked like one backspace doing nothing, so after
+     * deleting "sen" from "crimsen" and typing "s" the field ended up as "crimss".
      */
     private fun shouldDisableComposingForEditor(info: FlorisEditorInfo): Boolean {
         val packageName = info.packageName.orEmpty()
-        return packageName.startsWith("org.mozilla.") ||
+        if (packageName.startsWith("org.mozilla.") ||
             packageName.contains("fennec") ||
             packageName.startsWith("net.cozic.joplin") ||
-            packageName.contains("joplin")
+            packageName.contains("joplin") ||
+            packageName.startsWith("com.microsoft.bing")
+        ) {
+            return true
+        }
+        return when (info.inputAttributes.variation) {
+            InputAttributes.Variation.WEB_EDIT_TEXT,
+            InputAttributes.Variation.WEB_EMAIL_ADDRESS,
+            InputAttributes.Variation.WEB_PASSWORD,
+            -> true
+            else -> false
+        }
     }
 
     /**
@@ -761,7 +776,7 @@ class ImeController(
          */
         private fun commitTypedTextNatively(text: String): Boolean {
             val editor = state.editor
-            if (editor.info.isRawInputEditor || text.isEmpty()) return false
+            if (text.isEmpty()) return false
             editor.finishComposingText()
             if (!editor.commitTextAtCursor(text)) return false
             resyncContentAfterNativeEdit()
