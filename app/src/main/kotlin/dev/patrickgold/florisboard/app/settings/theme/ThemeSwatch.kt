@@ -47,8 +47,8 @@ private fun color(value: Long): Color = Color(0xFF000000L or value)
  */
 fun themeSwatchFor(componentId: String): ThemeSwatch? {
     return when (componentId.removeSuffix("_borderless")) {
-        // Mehendi (henna) - soft leaf deck with henna-green send key
-        "floris_day" -> ThemeSwatch(color(0xE8F5E9), color(0x2E7D32))
+        // Mehendi (henna) - henna-green keys with a darker green Send key
+        "floris_day" -> ThemeSwatch(color(0xA5D6A7), color(0x2E7D32))
         // Jamun (black plum) - plum deck with jamun-purple send key
         "floris_night" -> ThemeSwatch(color(0x3A2A4D), color(0x9333EA))
         // Kaali Raat (dark night) - near-black with moonlight-blue accent
@@ -78,9 +78,9 @@ fun themeSwatchFor(componentId: String): ThemeSwatch? {
 
         // Material You themes - representative of the name, since the actual palette is dynamic.
         // Surya (sun) - saffron/orange sun on a warm sky
-        "floris_day_my" -> ThemeSwatch(color(0xFFCC80), color(0xF57C00))
-        // Chandra (moon) - white moon disc with a pale silver rim
-        "floris_night_my" -> ThemeSwatch(color(0xB0BEC5), color(0xFFFFFF))
+        "floris_day_my" -> ThemeSwatch(color(0xFFCC80), color(0xE65100))
+        // Chandra (moon) - white moon keys with a silver halo
+        "floris_night_my" -> ThemeSwatch(color(0xCFD8DC), color(0xFFFFFF))
         // Amavasya (new moon) - deep dark with a faint moon glow
         "floris_pure_night_my" -> ThemeSwatch(color(0x0D0D0D), color(0xB0BEC5))
         else -> null

@@ -1,31 +1,31 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "dynamic-light-color(inversePrimary)",
-    "--primary-variant": "dynamic-light-color(primary)",
-    "--secondary": "dynamic-light-color(secondaryContainer)",
-    "--secondary-variant": "dynamic-light-color(secondary)",
-    "--background": "dynamic-light-color(background)",
-    "--background-variant": "dynamic-light-color(background)",
-    "--surface": "dynamic-light-color(surfaceDim)",
-    "--surface-variant": "dynamic-light-color(surfaceVariant)",
+    "--primary": "#E65100",
+    "--primary-variant": "#BF360C",
+    "--secondary": "#FFB74D",
+    "--secondary-variant": "#F57C00",
+    "--background": "#FFF3E0",
+    "--background-variant": "#FFE0B2",
+    "--surface": "#FFCC80",
+    "--surface-variant": "#FFB74D",
 
-    "--popup-surface": "dynamic-light-color(surfaceContainerLow)",
-    "--focused-popup-surface": "dynamic-light-color(surfaceContainerHigh)",
+    "--popup-surface": "#FFE0B2",
+    "--focused-popup-surface": "#F57C00",
 
     "--drag-marker": "rgb(255,0,0)",
-    "--spacer-color": "dynamic-light-color(scrim)",
+    "--spacer-color": "rgba(0, 0, 0, 0.25)",
 
-    "--one-hand-background": "dynamic-light-color(inversePrimary)",
-    "--one-hand-foreground": "dynamic-light-color(scrim)",
+    "--one-hand-background": "#FFCC80",
+    "--one-hand-foreground": "#4E2A00",
 
     "--incognito-icon-color": "#00000011",
 
-    "--on-primary": "dynamic-light-color(onPrimary)",
-    "--on-background": "dynamic-light-color(onBackground)",
-    "--on-background-disabled": "rgb(175,175,175)",
-    "--on-surface": "dynamic-light-color(onSurface)",
-    "--on-surface-variant": "#5f5f5f",
+    "--on-primary": "#FFFFFF",
+    "--on-background": "#4E2A00",
+    "--on-background-disabled": "rgba(78, 42, 0, 0.4)",
+    "--on-surface": "#4E2A00",
+    "--on-surface-variant": "#6D4C41",
 
     "--shape": "rounded-corner(8dp, 8dp, 8dp, 8dp)",
     "--shape-variant": "rounded-corner(12dp, 12dp, 12dp, 12dp)",
@@ -122,6 +122,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -447,6 +448,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {
