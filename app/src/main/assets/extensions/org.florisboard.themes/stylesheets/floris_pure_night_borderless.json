@@ -5,9 +5,9 @@
     "--primary-variant": "#306d32",
     "--secondary": "#ff9800",
     "--secondary-variant": "#804c00",
-    "--background": "#000000",
-    "--background-variant": "#111111",
-    "--surface": "#212121",
+    "--background": "#212121",
+    "--background-variant": "#3d3d3d",
+    "--surface": "#3d3d3d",
     "--surface-variant": "#3d3d3d",
     "--popup-surface": "#424242",
     "--focused-popup-surface": "#707070",
@@ -61,14 +61,14 @@
   },
   "key": {
     "background": "transparent",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-background)",
     "font-size": "22sp",
     "shape": "var(--shape)",
     "text-max-lines": "1"
   },
   "key:pressed": {
     "background": "var(--surface)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-background)"
   },
   "key[output=`@k3:action/enter`]": {
     "background": "var(--primary)",
@@ -439,7 +439,7 @@
   },
   "media-emoji-key:pressed": {
     "background": "var(--surface)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-background)"
   },
   "media-emoji-key-popup-box": {
     "background": "var(--popup-surface)",
@@ -503,7 +503,7 @@
   },
   "key[output=` `]": {
     "background": "transparent",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-background)",
     "font-size": "12sp",
     "margin": "0dp 6dp",
     "text-overflow": "ellipsis"

@@ -5,9 +5,9 @@
     "--primary-variant": "#388e3c",
     "--secondary": "#f57c00",
     "--secondary-variant": "#e65100",
-    "--background": "#212121",
-    "--background-variant": "#313131",
-    "--surface": "#424242",
+    "--background": "#424242",
+    "--background-variant": "#616161",
+    "--surface": "#616161",
     "--surface-variant": "#616161",
     "--popup-surface": "#757575",
     "--focused-popup-surface": "#bdbdbd",
@@ -17,7 +17,7 @@
     "--one-hand-foreground": "#eeeeee",
     "--incognito-icon-color": "#ffffff11",
     "--on-primary": "#f0f0f0",
-    "--on-background": "#dcdcdc",
+    "--on-background": "#ffffff",
     "--on-background-disabled": "#dcdcdc48",
     "--on-surface": "#ffffff",
     "--on-surface-variant": "#a0a0a0",
@@ -61,14 +61,14 @@
   },
   "key": {
     "background": "transparent",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-background)",
     "font-size": "22sp",
     "shape": "var(--shape)",
     "text-max-lines": "1"
   },
   "key:pressed": {
     "background": "var(--surface)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-background)"
   },
   "key[output=`@k3:action/enter`]": {
     "background": "var(--primary)",
@@ -439,7 +439,7 @@
   },
   "media-emoji-key:pressed": {
     "background": "var(--surface)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-background)"
   },
   "media-emoji-key-popup-box": {
     "background": "var(--popup-surface)",
@@ -503,7 +503,7 @@
   },
   "key[output=` `]": {
     "background": "transparent",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-background)",
     "font-size": "12sp",
     "margin": "0dp 6dp",
     "text-overflow": "ellipsis"

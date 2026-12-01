@@ -5,9 +5,9 @@
     "--primary-variant": "dynamic-dark-color(primary)",
     "--secondary": "dynamic-dark-color(secondaryContainer)",
     "--secondary-variant": "dynamic-dark-color(secondary)",
-    "--background": "#000000",
-    "--background-variant": "dynamic-dark-color(background)",
-    "--surface": "dynamic-dark-color(surfaceDim)",
+    "--background": "dynamic-dark-color(surfaceDim)",
+    "--background-variant": "dynamic-dark-color(surfaceVariant)",
+    "--surface": "dynamic-dark-color(surfaceVariant)",
     "--surface-variant": "dynamic-dark-color(surfaceVariant)",
 
     "--popup-surface": "dynamic-dark-color(surfaceContainerLow)",
@@ -22,7 +22,7 @@
     "--incognito-icon-color": "#00000011",
 
     "--on-primary": "dynamic-dark-color(onPrimary)",
-    "--on-background": "dynamic-dark-color(onBackground)",
+    "--on-background": "dynamic-dark-color(onSurface)",
     "--on-background-disabled": "rgb(175,175,175)",
     "--on-surface": "dynamic-dark-color(onSurface)",
     "--on-surface-variant": "#5f5f5f",
