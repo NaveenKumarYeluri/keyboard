@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#A66A1E",
-    "--primary-variant": "#7C4F13",
-    "--secondary": "#8D6E63",
-    "--secondary-variant": "#6D4C41",
-    "--background": "#FFFFFF",
-    "--background-variant": "#F7F1E3",
-    "--surface": "#F7F1E3",
-    "--surface-variant": "#F7F1E3",
-    "--popup-surface": "#FDF9F0",
-    "--focused-popup-surface": "#E8D3AE",
+    "--primary": "#8B5A2B",
+    "--primary-variant": "#6F4421",
+    "--secondary": "#B8860B",
+    "--secondary-variant": "#8B6508",
+    "--background": "#D2B48C",
+    "--background-variant": "#C19A6B",
+    "--surface": "#C19A6B",
+    "--surface-variant": "#C19A6B",
+    "--popup-surface": "#C19A6B",
+    "--focused-popup-surface": "#8B5A2B",
     "--drag-marker": "rgb(220,38,38)",
     "--spacer-color": "rgba(17,24,39,0.25)",
-    "--one-hand-background": "#FAF6EE",
-    "--one-hand-foreground": "#5B4A36",
+    "--one-hand-background": "#D2B48C",
+    "--one-hand-foreground": "#3E2723",
     "--incognito-icon-color": "#1118271a",
     "--on-primary": "#FFFFFF",
-    "--on-background": "#111827",
-    "--on-background-disabled": "rgba(17,24,39,0.4)",
-    "--on-surface": "#111827",
-    "--on-surface-variant": "#5B4A36",
+    "--on-background": "#3E2723",
+    "--on-background-disabled": "rgba(62, 39, 35, 0.4)",
+    "--on-surface": "#3E2723",
+    "--on-surface-variant": "#5D4037",
     "--shape": "rounded-corner(8dp, 8dp, 8dp, 8dp)",
     "--shape-variant": "rounded-corner(14dp, 14dp, 14dp, 14dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -124,7 +124,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
-    "foreground": "#101010",
+    "foreground": "#FFFFFF",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -450,7 +450,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
-    "foreground": "#101010",
+    "foreground": "#FFFFFF",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

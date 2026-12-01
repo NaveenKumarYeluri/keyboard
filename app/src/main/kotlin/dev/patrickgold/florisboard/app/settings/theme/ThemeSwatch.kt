@@ -53,8 +53,8 @@ fun themeSwatchFor(componentId: String): ThemeSwatch? {
         "floris_night" -> ThemeSwatch(color(0x3A2A4D), color(0x9333EA))
         // Kaali Raat (dark night) - near-black with moonlight-blue accent
         "floris_pure_night" -> ThemeSwatch(color(0x121212), color(0x3B82F6))
-        // Chandan (sandalwood) - warm sandalwood white with golden accent
-        "floris_pure_white" -> ThemeSwatch(color(0xFFF8E7), color(0xA66A1E))
+        // Chandan (sandalwood) - warm sandalwood keys with a sandalwood-brown Send key
+        "floris_pure_white" -> ThemeSwatch(color(0xD2B48C), color(0x8B5A2B))
         // Shabnam (dew) - cool winter blue with dew-white accent
         "chroma_winter" -> ThemeSwatch(color(0x404473), color(0xFDF5E8))
         // Rajwadi (royal) - olive royal with royal-gold accent
