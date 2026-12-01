@@ -100,6 +100,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -385,7 +386,7 @@
   },
   "extracted-landscape-input-action": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "shape": "rounded-corner(4dp, 4dp, 4dp, 4dp)"
   },
   "glide-trail": {
@@ -421,6 +422,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

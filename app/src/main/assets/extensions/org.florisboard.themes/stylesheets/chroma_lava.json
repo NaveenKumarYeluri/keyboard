@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#E8E8E8",
-    "--primary-variant": "#E8E8E8",
-    "--secondary": "#E8E8E8",
-    "--secondary-variant": "#E8E8E8",
-    "--background": "#333333",
-    "--background-variant": "#850b0b",
+    "--primary": "#FF7043",
+    "--primary-variant": "#D84315",
+    "--secondary": "#FFB74D",
+    "--secondary-variant": "#F57C00",
+    "--background": "#1C0B08",
+    "--background-variant": "#2B100A",
     "--surface": "#990101",
     "--surface-variant": "#850b0b",
     "--popup-surface": "#850b0b",
-    "--focused-popup-surface": "#E8E8E8",
+    "--focused-popup-surface": "#FFB74D",
     "--drag-marker": "rgb(255,0,0)",
     "--spacer-color": "rgba(255, 255, 255, 0.25)",
-    "--one-hand-background": "#333333",
-    "--one-hand-foreground": "#FFFFFF",
+    "--one-hand-background": "#2B100A",
+    "--one-hand-foreground": "#FFE9E0",
     "--incognito-icon-color": "rgba(255, 255, 255, 0.07)",
-    "--on-primary": "#101010",
-    "--on-background": "#FFFFFF",
-    "--on-background-disabled": "rgba(255, 255, 255, 0.4)",
+    "--on-primary": "#1A0A00",
+    "--on-background": "#FFE9E0",
+    "--on-background-disabled": "rgba(255, 233, 224, 0.4)",
     "--on-surface": "#FFFFFF",
-    "--on-surface-variant": "rgba(255, 255, 255, 0.7)",
+    "--on-surface-variant": "rgba(255, 255, 255, 0.75)",
     "--shape": "rounded-corner(6dp, 6dp, 6dp, 6dp)",
     "--shape-variant": "rounded-corner(12dp, 12dp, 12dp, 12dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -101,6 +101,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -386,7 +387,7 @@
   },
   "extracted-landscape-input-action": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "shape": "rounded-corner(4dp, 4dp, 4dp, 4dp)"
   },
   "glide-trail": {
@@ -422,6 +423,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

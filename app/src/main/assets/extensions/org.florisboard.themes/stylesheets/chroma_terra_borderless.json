@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#CDB380",
-    "--primary-variant": "#CDB380",
-    "--secondary": "#CDB380",
-    "--secondary-variant": "#CDB380",
-    "--background": "#026565",
-    "--background-variant": "#207777",
-    "--surface": "#207777",
-    "--surface-variant": "#207777",
-    "--popup-surface": "#207777",
-    "--focused-popup-surface": "#CDB380",
+    "--primary": "#D4A574",
+    "--primary-variant": "#B07A45",
+    "--secondary": "#C8A165",
+    "--secondary-variant": "#A67C52",
+    "--background": "#6D4C32",
+    "--background-variant": "#5A3E29",
+    "--surface": "#5A3E29",
+    "--surface-variant": "#5A3E29",
+    "--popup-surface": "#5A3E29",
+    "--focused-popup-surface": "#D4A574",
     "--drag-marker": "rgb(255,0,0)",
     "--spacer-color": "rgba(255, 255, 255, 0.25)",
-    "--one-hand-background": "#031634",
-    "--one-hand-foreground": "#FFFFFF",
+    "--one-hand-background": "#3A281B",
+    "--one-hand-foreground": "#F5E6D3",
     "--incognito-icon-color": "rgba(255, 255, 255, 0.07)",
-    "--on-primary": "#101010",
-    "--on-background": "#FFFFFF",
+    "--on-primary": "#2A1A0F",
+    "--on-background": "#FFF3E0",
     "--on-background-disabled": "rgba(255, 255, 255, 0.4)",
-    "--on-surface": "#FFFFFF",
-    "--on-surface-variant": "rgba(255, 255, 255, 0.7)",
+    "--on-surface": "#FFF3E0",
+    "--on-surface-variant": "rgba(255, 243, 224, 0.75)",
     "--shape": "rounded-corner(6dp, 6dp, 6dp, 6dp)",
     "--shape-variant": "rounded-corner(12dp, 12dp, 12dp, 12dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -385,7 +385,7 @@
   },
   "extracted-landscape-input-action": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "shape": "rounded-corner(4dp, 4dp, 4dp, 4dp)"
   },
   "glide-trail": {
@@ -421,6 +421,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

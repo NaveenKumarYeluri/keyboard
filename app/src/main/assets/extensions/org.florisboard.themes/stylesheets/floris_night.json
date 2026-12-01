@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#4caf50",
-    "--primary-variant": "#388e3c",
-    "--secondary": "#f57c00",
-    "--secondary-variant": "#e65100",
-    "--background": "#212121",
-    "--background-variant": "#313131",
-    "--surface": "#424242",
-    "--surface-variant": "#616161",
-    "--popup-surface": "#757575",
-    "--focused-popup-surface": "#bdbdbd",
+    "--primary": "#9333EA",
+    "--primary-variant": "#6B21A8",
+    "--secondary": "#F472B6",
+    "--secondary-variant": "#BE185D",
+    "--background": "#1A1220",
+    "--background-variant": "#2A1B33",
+    "--surface": "#3A2A4D",
+    "--surface-variant": "#4A3760",
+    "--popup-surface": "#2E2140",
+    "--focused-popup-surface": "#7E22CE",
     "--drag-marker": "rgb(255,0,0)",
     "--spacer-color": "rgba(255, 255, 255, 0.25)",
-    "--one-hand-background": "#1b5e20",
-    "--one-hand-foreground": "#eeeeee",
+    "--one-hand-background": "#3A2A4D",
+    "--one-hand-foreground": "#F3E8FF",
     "--incognito-icon-color": "#ffffff11",
-    "--on-primary": "#f0f0f0",
-    "--on-background": "#dcdcdc",
-    "--on-background-disabled": "#dcdcdc48",
-    "--on-surface": "#ffffff",
-    "--on-surface-variant": "#a0a0a0",
+    "--on-primary": "#FFFFFF",
+    "--on-background": "#F3E8FF",
+    "--on-background-disabled": "rgba(243, 232, 255, 0.4)",
+    "--on-surface": "#FFFFFF",
+    "--on-surface-variant": "rgba(243, 232, 255, 0.7)",
     "--shape": "rounded-corner(6dp, 6dp, 6dp, 6dp)",
     "--shape-variant": "rounded-corner(12dp, 12dp, 12dp, 12dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -73,7 +73,7 @@
   },
   "key[code=10]": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-primary)"
   },
   "key[output=`@k3:action/enter`]": {
     "background": "var(--primary)",
@@ -81,7 +81,7 @@
   },
   "key[code=10]:pressed": {
     "background": "var(--primary-variant)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-primary)"
   },
   "key[output=`@k3:action/enter`]:pressed": {
     "background": "var(--primary-variant)",
@@ -128,6 +128,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#FFFFFF",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -413,7 +414,7 @@
   },
   "extracted-landscape-input-action": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "shape": "rounded-corner(4dp, 4dp, 4dp, 4dp)"
   },
   "glide-trail": {
@@ -449,6 +450,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#FFFFFF",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

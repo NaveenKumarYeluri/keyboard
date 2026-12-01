@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#2563eb",
-    "--primary-variant": "#1d4ed8",
-    "--secondary": "#0f766e",
-    "--secondary-variant": "#115e59",
-    "--background": "#ffffff",
-    "--background-variant": "#f3f4f6",
-    "--surface": "#ffffff",
-    "--surface-variant": "#f3f4f6",
-    "--popup-surface": "#f9fafb",
-    "--focused-popup-surface": "#e5e7eb",
+    "--primary": "#A66A1E",
+    "--primary-variant": "#7C4F13",
+    "--secondary": "#8D6E63",
+    "--secondary-variant": "#6D4C41",
+    "--background": "#FFFFFF",
+    "--background-variant": "#FAF6EE",
+    "--surface": "#FFFFFF",
+    "--surface-variant": "#F7F1E3",
+    "--popup-surface": "#FDF9F0",
+    "--focused-popup-surface": "#E8D3AE",
     "--drag-marker": "rgb(220,38,38)",
     "--spacer-color": "rgba(17,24,39,0.25)",
-    "--one-hand-background": "#eff6ff",
-    "--one-hand-foreground": "#1e3a8a",
+    "--one-hand-background": "#FAF6EE",
+    "--one-hand-foreground": "#5B4A36",
     "--incognito-icon-color": "#1118271a",
-    "--on-primary": "#ffffff",
-    "--on-background": "#111827",
-    "--on-background-disabled": "rgba(17,24,39,0.4)",
+    "--on-primary": "#FFFFFF",
+    "--on-background": "#1F2937",
+    "--on-background-disabled": "rgba(31, 41, 55, 0.4)",
     "--on-surface": "#111827",
-    "--on-surface-variant": "#4b5563",
+    "--on-surface-variant": "#5B4A36",
     "--shape": "rounded-corner(8dp, 8dp, 8dp, 8dp)",
     "--shape-variant": "rounded-corner(14dp, 14dp, 14dp, 14dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -128,6 +128,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -449,6 +450,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {

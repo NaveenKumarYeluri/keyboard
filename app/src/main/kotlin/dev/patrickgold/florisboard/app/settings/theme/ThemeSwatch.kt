@@ -47,34 +47,34 @@ private fun color(value: Long): Color = Color(0xFF000000L or value)
  */
 fun themeSwatchFor(componentId: String): ThemeSwatch? {
     return when (componentId.removeSuffix("_borderless")) {
-        // Mehendi (henna) - warm leaf background with henna green
-        "floris_day" -> ThemeSwatch(color(0xDCEFD8), color(0x2E7D32))
-        // Jamun (black plum) - deep plum with a bright jamun-purple accent
-        "floris_night" -> ThemeSwatch(color(0x4A2360), color(0xC084FC))
-        // Kaali Raat (dark night) - near-black with emerald accent
-        "floris_pure_night" -> ThemeSwatch(color(0x121212), color(0x4CAF50))
+        // Mehendi (henna) - soft leaf deck with henna-green send key
+        "floris_day" -> ThemeSwatch(color(0xE8F5E9), color(0x2E7D32))
+        // Jamun (black plum) - plum deck with jamun-purple send key
+        "floris_night" -> ThemeSwatch(color(0x3A2A4D), color(0x9333EA))
+        // Kaali Raat (dark night) - near-black with moonlight-blue accent
+        "floris_pure_night" -> ThemeSwatch(color(0x121212), color(0x3B82F6))
         // Chandan (sandalwood) - warm sandalwood white with golden accent
-        "floris_pure_white" -> ThemeSwatch(color(0xFFF8E7), color(0xC08A3E))
-        // Shabnam (dew) - cool winter blue with frost-white dew
-        "chroma_winter" -> ThemeSwatch(color(0x404473), color(0xE8F0FE))
-        // Rajwadi (royal) - olive royal with golden accent
-        "chroma_classy" -> ThemeSwatch(color(0x697060), color(0xF2B45C))
-        // Pudina (mint) - teal with fresh mint green
-        "chroma_fresh" -> ThemeSwatch(color(0x1A676C), color(0x88E788))
+        "floris_pure_white" -> ThemeSwatch(color(0xFFF8E7), color(0xA66A1E))
+        // Shabnam (dew) - cool winter blue with dew-white accent
+        "chroma_winter" -> ThemeSwatch(color(0x404473), color(0xFDF5E8))
+        // Rajwadi (royal) - olive royal with royal-gold accent
+        "chroma_classy" -> ThemeSwatch(color(0x697060), color(0xF2C14E))
+        // Pudina (mint) - teal with fresh mint accent
+        "chroma_fresh" -> ThemeSwatch(color(0x1A676C), color(0xA7F3D0))
         // Bijli (lightning) - dark storm with electric cyan
         "chroma_magnet" -> ThemeSwatch(color(0x343838), color(0x00DFFC))
         // Zang (rust) - rust-brown background with the lime send-key accent
         "chroma_corrosion" -> ThemeSwatch(color(0x7A3B1F), color(0xCAE86B))
         // Genda (marigold) - bright sky with marigold orange
         "chroma_giant_goldfish" -> ThemeSwatch(color(0x69D2E7), color(0xFA6900))
-        // Angar (ember) - charcoal with ember red
-        "chroma_lava" -> ThemeSwatch(color(0x333333), color(0xE53935))
+        // Angar (ember) - dark ember background with ember-orange accent
+        "chroma_lava" -> ThemeSwatch(color(0x2B100A), color(0xFF7043))
         // Gulabi (pink/rose) - rose background with soft pink keys
         "chroma_sugar" -> ThemeSwatch(color(0xFE4365), color(0xFC9D9A))
-        // Mitti (earth) - deep earth with warm sand
-        "chroma_terra" -> ThemeSwatch(color(0x031634), color(0xD4A574))
+        // Mitti (earth) - dark soil background with warm sand accent
+        "chroma_terra" -> ThemeSwatch(color(0x1E140D), color(0xD4A574))
         // Samundar (ocean) - sea mist with deep ocean blue
-        "chroma_transatlantic" -> ThemeSwatch(color(0xB9D7D8), color(0x0B5E7D))
+        "chroma_transatlantic" -> ThemeSwatch(color(0xD7EEF2), color(0x0B5E7D))
 
         // Material You themes - representative of the name, since the actual palette is dynamic.
         // Surya (sun) - saffron/orange sun on a warm sky

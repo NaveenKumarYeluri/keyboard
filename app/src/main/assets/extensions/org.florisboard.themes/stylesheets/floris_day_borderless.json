@@ -1,26 +1,26 @@
 {
   "$schema": "https://schemas.florisboard.org/snygg/v2/stylesheet",
   "@defines": {
-    "--primary": "#4caf50",
-    "--primary-variant": "#388e3c",
-    "--secondary": "#ff9800",
-    "--secondary-variant": "#e65100",
-    "--background": "#ffffff",
-    "--background-variant": "#f5f5f5",
-    "--surface": "#f5f5f5",
-    "--surface-variant": "#ffffff",
-    "--popup-surface": "#eeeeee",
-    "--focused-popup-surface": "#bdbdbd",
+    "--primary": "#2E7D32",
+    "--primary-variant": "#1B5E20",
+    "--secondary": "#F9A825",
+    "--secondary-variant": "#E65100",
+    "--background": "#FFFFFF",
+    "--background-variant": "#F1F8E9",
+    "--surface": "#F1F8E9",
+    "--surface-variant": "#F1F8E9",
+    "--popup-surface": "#F1F8E9",
+    "--focused-popup-surface": "#C8E6C9",
     "--drag-marker": "rgb(255,0,0)",
     "--spacer-color": "rgba(0 ,0, 0, 0.25)",
-    "--one-hand-background": "#e8f5e9",
-    "--one-hand-foreground": "#424242",
+    "--one-hand-background": "#E8F5E9",
+    "--one-hand-foreground": "#102A14",
     "--incognito-icon-color": "#00000011",
-    "--on-primary": "#f0f0f0",
-    "--on-background": "#000000",
+    "--on-primary": "#FFFFFF",
+    "--on-background": "#111111",
     "--on-background-disabled": "#12121248",
-    "--on-surface": "#000000",
-    "--on-surface-variant": "#5f5f5f",
+    "--on-surface": "#111111",
+    "--on-surface-variant": "#4E5B4F",
     "--shape": "rounded-corner(6dp, 6dp, 6dp, 6dp)",
     "--shape-variant": "rounded-corner(12dp, 12dp, 12dp, 12dp)",
     "--shape-chip": "rounded-corner(50%, 50%, 50%, 50%)"
@@ -72,7 +72,7 @@
   },
   "key[code=10]": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "margin": "0dp 6dp"
   },
   "key[output=`@k3:action/enter`]": {
@@ -82,7 +82,7 @@
   },
   "key[code=10]:pressed": {
     "background": "var(--primary-variant)",
-    "foreground": "var(--on-surface)"
+    "foreground": "var(--on-primary)"
   },
   "key[output=`@k3:action/enter`]:pressed": {
     "background": "var(--primary-variant)",
@@ -124,7 +124,7 @@
   },
   "key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
-    "foreground": "var(--on-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "key-popup-element[code=-255]": {
@@ -414,7 +414,7 @@
   },
   "extracted-landscape-input-action": {
     "background": "var(--primary)",
-    "foreground": "var(--on-surface)",
+    "foreground": "var(--on-primary)",
     "shape": "rounded-corner(4dp, 4dp, 4dp, 4dp)"
   },
   "glide-trail": {
@@ -450,6 +450,7 @@
   },
   "media-emoji-key-popup-element:focus": {
     "background": "var(--focused-popup-surface)",
+    "foreground": "#101010",
     "shape": "var(--shape)"
   },
   "media-emoji-tab": {
