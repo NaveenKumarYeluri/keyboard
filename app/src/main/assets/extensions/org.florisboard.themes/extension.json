@@ -14,7 +14,7 @@
   "themes": [
     {
       "id": "floris_day",
-      "label": "Floris Day",
+      "label": "Mehendi",
       "authors": [
         "patrickgold"
       ],
@@ -22,7 +22,7 @@
     },
     {
       "id": "floris_day_borderless",
-      "label": "Floris Day (Borderless)",
+      "label": "Mehendi (Borderless)",
       "authors": [
         "patrickgold"
       ],
@@ -30,7 +30,7 @@
     },
     {
       "id": "floris_night",
-      "label": "Floris Night",
+      "label": "Jamun",
       "authors": [
         "patrickgold"
       ],
@@ -38,7 +38,7 @@
     },
     {
       "id": "floris_night_borderless",
-      "label": "Floris Night (Borderless)",
+      "label": "Jamun (Borderless)",
       "authors": [
         "patrickgold"
       ],
@@ -46,7 +46,7 @@
     },
     {
       "id": "floris_pure_night",
-      "label": "Floris Pure Night",
+      "label": "Kaali Raat",
       "authors": [
         "serebit"
       ],
@@ -54,7 +54,7 @@
     },
     {
       "id": "floris_pure_night_borderless",
-      "label": "Floris Pure Night (Borderless)",
+      "label": "Kaali Raat (Borderless)",
       "authors": [
         "serebit"
       ],
@@ -62,7 +62,7 @@
     },
     {
       "id": "floris_pure_white",
-      "label": "Floris Pure White",
+      "label": "Chandan",
       "authors": [
         "personal build"
       ],
@@ -70,7 +70,7 @@
     },
     {
       "id": "floris_pure_white_borderless",
-      "label": "Floris Pure White (Borderless)",
+      "label": "Chandan (Borderless)",
       "authors": [
         "personal build"
       ],
@@ -78,7 +78,7 @@
     },
     {
       "id": "chroma_winter",
-      "label": "Chroma Winter night",
+      "label": "Shabnam",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -87,7 +87,7 @@
     },
     {
       "id": "chroma_winter_borderless",
-      "label": "Chroma Winter night (Borderless)",
+      "label": "Shabnam (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -96,7 +96,7 @@
     },
     {
       "id": "chroma_classy",
-      "label": "Chroma Classy 50's",
+      "label": "Rajwadi",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -105,7 +105,7 @@
     },
     {
       "id": "chroma_classy_borderless",
-      "label": "Chroma Classy 50's (Borderless)",
+      "label": "Rajwadi (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -114,7 +114,7 @@
     },
     {
       "id": "chroma_fresh",
-      "label": "Chroma Fresh Lime",
+      "label": "Pudina",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -123,7 +123,7 @@
     },
     {
       "id": "chroma_fresh_borderless",
-      "label": "Chroma Fresh Lime (Borderless)",
+      "label": "Pudina (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -132,7 +132,7 @@
     },
     {
       "id": "chroma_magnet",
-      "label": "Chroma Magnet",
+      "label": "Bijli",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -141,7 +141,7 @@
     },
     {
       "id": "chroma_magnet_borderless",
-      "label": "Chroma Magnet (Borderless)",
+      "label": "Bijli (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -150,7 +150,7 @@
     },
     {
       "id": "chroma_corrosion",
-      "label": "Chroma Corrosion",
+      "label": "Zang",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -159,7 +159,7 @@
     },
     {
       "id": "chroma_corrosion_borderless",
-      "label": "Chroma Corrosion (Borderless)",
+      "label": "Zang (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -168,7 +168,7 @@
     },
     {
       "id": "chroma_giant_goldfish",
-      "label": "Chroma Giant Goldfish",
+      "label": "Genda",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -177,7 +177,7 @@
     },
     {
       "id": "chroma_giant_goldfish_borderless",
-      "label": "Chroma Giant Goldfish (Borderless)",
+      "label": "Genda (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -186,7 +186,7 @@
     },
     {
       "id": "chroma_lava",
-      "label": "Chroma Ice and Lava",
+      "label": "Angar",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -195,7 +195,7 @@
     },
     {
       "id": "chroma_lava_borderless",
-      "label": "Chroma Ice and Lava (Borderless)",
+      "label": "Angar (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -204,7 +204,7 @@
     },
     {
       "id": "chroma_sugar",
-      "label": "Chroma Sugar",
+      "label": "Gulabi",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -213,7 +213,7 @@
     },
     {
       "id": "chroma_sugar_borderless",
-      "label": "Chroma Sugar (Borderless)",
+      "label": "Gulabi (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -222,7 +222,7 @@
     },
     {
       "id": "chroma_terra",
-      "label": "Chroma Terra",
+      "label": "Mitti",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -231,7 +231,7 @@
     },
     {
       "id": "chroma_terra_borderless",
-      "label": "Chroma Terra (Borderless)",
+      "label": "Mitti (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -240,7 +240,7 @@
     },
     {
       "id": "chroma_transatlantic",
-      "label": "Chroma Transatlantic",
+      "label": "Samundar",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"
@@ -249,7 +249,7 @@
     },
     {
       "id": "chroma_transatlantic_borderless",
-      "label": "Chroma Transatlantic (Borderless)",
+      "label": "Samundar (Borderless)",
       "authors": [
         "Chroma/Chrooma (gamelounge)",
         "ported"

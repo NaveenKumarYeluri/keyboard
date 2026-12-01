@@ -11,37 +11,37 @@
   "themes": [
     {
       "id": "floris_day_my",
-      "label": "Floris Day (Material You)",
+      "label": "Surya",
       "authors": [ "lm41" ],
       "isNight": false
     },
     {
       "id": "floris_day_my_borderless",
-      "label": "Floris Day Borderless (Material You)",
+      "label": "Surya (Borderless)",
       "authors": [ "lm41" ],
       "isNight": false
     },
     {
       "id": "floris_night_my",
-      "label": "Floris Night (Material You)",
+      "label": "Chandra",
       "authors": [ "lm41" ],
       "isNight": true
     },
     {
       "id": "floris_night_my_borderless",
-      "label": "Floris Night Borderless (Material You)",
+      "label": "Chandra (Borderless)",
       "authors": [ "lm41" ],
       "isNight": true
     },
     {
       "id": "floris_pure_night_my",
-      "label": "Floris Pure Night (Material You)",
+      "label": "Amavasya",
       "authors": [ "lm41" ],
       "isNight": true
     },
     {
       "id": "floris_pure_night_my_borderless",
-      "label": "Floris Pure Night Borderless (Material You)",
+      "label": "Amavasya (Borderless)",
       "authors": [ "lm41" ],
       "isNight": true
     }

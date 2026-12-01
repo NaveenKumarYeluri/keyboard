@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -31,8 +32,11 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
+import dev.patrickgold.florisboard.app.settings.theme.ThemeSwatchDot
 import dev.patrickgold.florisboard.ime.extension.ExtensionComponent
 import dev.patrickgold.florisboard.ime.extension.ThemeExtension
 import org.florisboard.lib.compose.FlorisButton
@@ -48,7 +52,17 @@ fun ExtensionComponentListItem(
     SegmentedListItem(
         shapes = shapes,
         overlineContent = { Text(component.id) },
-        content = { Text(component.name) },
+        content = {
+            if (component is ThemeExtension.ThemeComponent) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemeSwatchDot(component)
+                    Spacer(Modifier.width(10.dp))
+                    Text(component.name)
+                }
+            } else {
+                Text(component.name)
+            }
+        },
         supportingContent = {
             Column {
                 when (component) {

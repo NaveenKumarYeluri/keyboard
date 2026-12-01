@@ -16,7 +16,10 @@
 
 package dev.patrickgold.florisboard.app.settings.theme
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -39,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.components.ScrollableScreenColumn
@@ -130,7 +134,13 @@ fun ThemeSelectionScreen(action: ThemeSelectionScreenAction?) {
                                     onClick = null,
                                 )
                             },
-                            content = { Text(component.name) },
+                            content = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ThemeSwatchDot(component)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(component.name)
+                                }
+                            },
                             trailingContent = {
                                 Icon(
                                     modifier = Modifier.size(ButtonDefaults.IconSize),
