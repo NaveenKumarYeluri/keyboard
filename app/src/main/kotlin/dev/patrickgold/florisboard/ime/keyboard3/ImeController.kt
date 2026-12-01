@@ -139,6 +139,14 @@ class ImeController(
     @Volatile
     private var phoneticLatin = ""
 
+    /** Raw Latin buffer of the Telugu phonetic layout, exposed for the suggestion strip. */
+    val phoneticLatinFlow = MutableStateFlow("")
+
+    private fun updatePhoneticLatin(value: String) {
+        phoneticLatin = value
+        phoneticLatinFlow.value = value
+    }
+
     @Volatile
     private var phoneticOutput = ""
 
@@ -356,7 +364,7 @@ class ImeController(
     }
 
     private fun clearPhoneticBuffer() {
-        phoneticLatin = ""
+        updatePhoneticLatin("")
         phoneticOutput = ""
     }
 
@@ -925,7 +933,7 @@ class ImeController(
                 val raw = phoneticLatin + text.lowercase()
                 val output = TeluguPhoneticTransliterator.transliterate(raw)
                 replacePhoneticOutput(output)
-                phoneticLatin = raw
+                updatePhoneticLatin(raw)
                 phoneticOutput = output
                 expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
@@ -1116,7 +1124,7 @@ class ImeController(
                 val raw = phoneticLatin.dropLast(1)
                 val output = TeluguPhoneticTransliterator.transliterate(raw)
                 replacePhoneticOutput(output)
-                phoneticLatin = raw
+                updatePhoneticLatin(raw)
                 phoneticOutput = output
                 return
             }

@@ -42,6 +42,7 @@ import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.ime.keyboard3.LocalImeController
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.LocalInteractionController
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.RawLatinSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.theme.FlorisImeUi
 import dev.patrickgold.florisboard.nlpManager
@@ -71,23 +72,39 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
 
     val displayMode by prefs.suggestion.displayMode.collectAsState()
     val candidates by nlpManager.activeCandidatesFlow.collectAsState()
+    val phoneticLatin by imeController.phoneticLatinFlow.collectAsState()
+    val displayCandidates = remember(phoneticLatin, candidates) {
+        if (phoneticLatin.isEmpty()) {
+            candidates
+        } else {
+            buildList {
+                add(RawLatinSuggestionCandidate(phoneticLatin))
+                val seen = mutableSetOf(phoneticLatin.lowercase())
+                for (candidate in candidates) {
+                    if (seen.add(candidate.text.toString().lowercase())) {
+                        add(candidate)
+                    }
+                }
+            }
+        }
+    }
     val timingOptions by interactionController.activeTimingOptions.collectAsState()
 
     SnyggRow(
         elementName = FlorisImeUi.SmartbarCandidatesRow.elementName,
         modifier = modifier
             .fillMaxSize()
-            .conditional(displayMode == CandidatesDisplayMode.DYNAMIC_SCROLLABLE && candidates.size > 1) {
+            .conditional(displayMode == CandidatesDisplayMode.DYNAMIC_SCROLLABLE && displayCandidates.size > 1) {
                 florisHorizontalScroll(scrollbarHeight = CandidatesRowScrollbarHeight)
             },
-        horizontalArrangement = if (candidates.size > 1) {
+        horizontalArrangement = if (displayCandidates.size > 1) {
             Arrangement.Start
         } else {
             Arrangement.Center
         },
     ) {
-        if (candidates.isNotEmpty()) {
-            val candidateModifier = if (candidates.size == 1) {
+        if (displayCandidates.isNotEmpty()) {
+            val candidateModifier = if (displayCandidates.size == 1) {
                 Modifier
                     .fillMaxHeight()
                     .weight(1f, fill = false)
@@ -102,8 +119,11 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                     }
             }
             val list = when (displayMode) {
-                CandidatesDisplayMode.CLASSIC -> candidates.subList(0, 3.coerceAtMost(candidates.size))
-                else -> candidates
+                CandidatesDisplayMode.CLASSIC -> displayCandidates.subList(
+                    0,
+                    3.coerceAtMost(displayCandidates.size),
+                )
+                else -> displayCandidates
             }
             for ((n, candidate) in list.withIndex()) {
                 if (n > 0) {
@@ -120,14 +140,19 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                     candidate = candidate,
                     displayMode = displayMode,
                     onClick = {
+                        val item = displayCandidates[n]
                         imeController.updateStateBlocking {
-                            // Can't use candidate directly
-                            emitCandidate(candidates[n])
+                            // The raw Latin alternative is committed directly so it is never
+                            // transliterated or learned as a Telugu dictionary word.
+                            if (item is RawLatinSuggestionCandidate) {
+                                emitCompletion(item)
+                            } else {
+                                emitCandidate(item)
+                            }
                         }
                     },
                     onLongPress = {
-                        // Can't use candidate directly
-                        val candidateItem = candidates[n]
+                        val candidateItem = displayCandidates[n]
                         if (candidateItem.isEligibleForUserRemoval) {
                             nlpManager.removeSuggestion(subtypeManager.activeSubtype, candidateItem)
                         } else {

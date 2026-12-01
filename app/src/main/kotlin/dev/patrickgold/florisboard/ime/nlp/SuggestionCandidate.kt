@@ -118,6 +118,22 @@ data class WordSuggestionCandidate(
 }
 
 /**
+ * Special candidate shown only in the Telugu phonetic layout. Picking it commits the raw Latin
+ * letters the user typed instead of the transliterated Telugu output. It is deliberately not
+ * produced by an NLP provider, so it is never learned or altered by contextual reranking.
+ */
+data class RawLatinSuggestionCandidate(
+    override val text: CharSequence,
+    override val secondaryText: CharSequence? = "English",
+) : SuggestionCandidate {
+    override val confidence: Double = 1.0
+    override val isEligibleForAutoCommit: Boolean = false
+    override val isEligibleForUserRemoval: Boolean = false
+    override val icon: ImageVector? = null
+    override val sourceProvider: SuggestionProvider? = null
+}
+
+/**
  * Default implementation for a clipboard candidate. Should generally not be used by a suggestion provider, except by
  * the clipboard suggestion provider.
  *
