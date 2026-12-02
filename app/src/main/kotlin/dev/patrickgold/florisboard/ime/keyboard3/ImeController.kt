@@ -1432,7 +1432,7 @@ class ImeController(
                     state.editor.replaceTextBeforeCursorNatively(currentWordNativeLength, finalText)
                 } else {
                     val selection = state.editor.getSelectionRange()
-                    if (selection != null && selection.isCollapsed) {
+                    if (selection != null && selection.start == selection.end) {
                         val start = (selection.start - currentWordBefore.length).coerceAtLeast(0)
                         val end = (selection.end + currentWordAfter.length).coerceAtLeast(start)
                         state.editor.setSelectionRange(EditorSelection(start, end))
