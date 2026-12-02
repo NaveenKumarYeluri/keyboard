@@ -76,7 +76,6 @@ import org.k3lp.lib.text.K3StringOrDescriptor
 import org.k3lp.lib.text.asK3String
 import org.k3lp.lib.text.buildK3String
 import org.k3lp.lib.text.normalize
-import org.k3lp.lib.text.unicode.NormalizationForm
 import org.k3lp.model.K3Model
 import org.k3lp.model.layer.K3LayerId
 import org.k3lp.runtime.K3Content
@@ -929,7 +928,14 @@ class ImeController(
                 }
                 // A plain backspace must go straight to the editor. Browsers delete inline URL
                 // autocomplete first when they receive deleteSurroundingText; calling setSelection
-                // or finishComposingText here destroys that state and deletes the typed character.
+                // or finishComposingText there destroys that state and deletes the typed character.
+                // Normal composing editors are the opposite: an active composing region can make
+                // deleteSurroundingText remove the character before the whole composed word (e.g.
+                // backspacing "3" in "made ma3" deleted the space after "made"). End the composing
+                // region first so the editor deletes exactly one character at the cursor.
+                if (state.flags.isComposingEnabled && !shouldDisableComposingForEditor(editor.info)) {
+                    editor.finishComposingText()
+                }
                 if (!editor.deleteSelectedTextIfAny()) {
                     editor.deleteSurroundingText(1, 0)
                 }
@@ -1364,11 +1370,6 @@ class ImeController(
         fun emitCompletion(candidate: SuggestionCandidate, forceAutoSpace: Boolean? = null): Boolean {
             val text = candidate.text.toString()
             if (text.isEmpty() || state.editor.info.isRawInputEditor) return false
-            val content = state.content
-            val composition = content.composition
-            val compositionText = content.compositionText
-            val hasComposition = !isTeluguPhonetic &&
-                composition != null && compositionText != null && composition.min < content.selection.min
             // Read the word and lookahead from the native editor. Cached K3 content can lag in web
             // and plain-text editors, which previously made auto-space think a space already existed.
             val nativeBefore = state.editor.getTextBeforeSelection(100).orEmpty()
@@ -1385,7 +1386,6 @@ class ImeController(
             }
             val currentWord = currentWordBefore + currentWordAfter
             val currentWordLength = currentWord.codePointCount(0, currentWord.length)
-            val currentWordNativeLength = currentWord.length
             val charAfterWord = nativeAfter.drop(currentWordAfter.length).firstOrNull()
             clearPhoneticBuffer()
             // A newline is not an existing word separator for auto-space. Joplin/CodeMirror can
@@ -1398,65 +1398,29 @@ class ImeController(
             // Commit the word and its trailing space in one editor write. A separate emitText(" ")
             // performs another whole-context composing replace, which some rich editors drop.
             val finalText = if (autoSpace) "$text " else text
-            return if (hasComposition) {
-                // Replace the currently composed word with the candidate text. This mirrors the logic of
-                // `emitText`, but removes the composed word from the tracked input context first.
-                val tail = compositionText!!.asK3String().normalize(NormalizationForm.NFD)
-                val headLength = (content.inputContext.length - tail.length).coerceAtLeast(0)
-                val newInputContext = buildK3String {
-                    append(content.inputContext.slice(0..<headLength))
-                    append(finalText.asK3String())
-                }
-                val newSurroundingText = content.surroundingText.copy(
-                    textBefore = newInputContext.normalize(NormalizationForm.NFC).toText(),
-                )
-                val range = content.offset..<content.selection.min
-                val newSelection = K3TextRange(content.offset + newSurroundingText.textBefore.length)
-                val newComposition = evaluateCompositionOf(state.model, newSelection, newSurroundingText)
-                state = state.copy(
-                    content = content.copy(
-                        selection = newSelection,
-                        composition = newComposition,
-                        surroundingText = newSurroundingText,
-                        inputContext = newInputContext,
-                    ),
-                )
+            // Always replace the native word directly. K3's cached context can be limited to the
+            // composed word in rich editors, so rebuilding the whole-context prefix could delete
+            // the space and words before the correction.
+            val replaced = state.editor.replaceTextAroundCursorNatively(
+                deleteCharsBefore = currentWordBefore.length,
+                deleteCharsAfter = currentWordAfter.length,
+                text = finalText,
+            )
+            if (!replaced) {
+                deletePrecisely(currentWordLength, OperationUnit.CHARACTERS)
+                reevaluateInputShiftState()
+                super.emitText(finalText.asK3String())
                 expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
-                state.editor.replaceText(range, newSurroundingText.textBefore, newSelection, newComposition)
-                true
             } else {
-                // Delete the typed word and commit the candidate in a single native edit. Doing the
-                // deletion first made the typed word visibly blink before the suggestion appeared.
-                val replaced = if (currentWordAfter.isEmpty()) {
-                    state.editor.replaceTextBeforeCursorNatively(currentWordNativeLength, finalText)
-                } else {
-                    val selection = state.editor.getSelectionRange()
-                    if (selection != null && selection.start == selection.end) {
-                        val start = (selection.start - currentWordBefore.length).coerceAtLeast(0)
-                        val end = (selection.end + currentWordAfter.length).coerceAtLeast(start)
-                        state.editor.setSelectionRange(EditorSelection(start, end))
-                        state.editor.commitTextAtCursor(finalText)
-                    } else {
-                        false
-                    }
+                // Some plain-text web editors keep the word but drop the trailing space from a
+                // combined replacement. Verify from the native cursor and add only if missing.
+                if (autoSpace && !hasHorizontalSpaceBeforeCursor()) {
+                    state.editor.commitTextAtCursor(" ")
                 }
-                if (!replaced) {
-                    deletePrecisely(currentWordLength, OperationUnit.CHARACTERS)
-                    reevaluateInputShiftState()
-                    super.emitText(finalText.asK3String())
-                    expectedContentQueue.push(state.content.selection, verifyText = true)
-                    reevaluateInputShiftState()
-                } else {
-                    // Some plain-text web editors keep the word but drop the trailing space from a
-                    // combined replacement. Verify from the native cursor and add only if missing.
-                    if (autoSpace && !hasHorizontalSpaceBeforeCursor()) {
-                        state.editor.commitTextAtCursor(" ")
-                    }
-                    resyncContentAfterNativeEdit()
-                }
-                true
+                resyncContentAfterNativeEdit()
             }
+            return true
         }
 
         override fun switchTouchLayer(newTouchLayerId: K3LayerId) {

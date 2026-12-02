@@ -220,6 +220,23 @@ open class ImeEditor(
     }
 
     /**
+     * Replaces the word around the cursor and commits [text] in one native batch. Ending the
+     * composing region first makes deleteSurroundingText remove exactly the requested characters
+     * instead of letting rich editors such as WhatsApp extend the deletion into the word before.
+     */
+    fun replaceTextAroundCursorNatively(deleteCharsBefore: Int, deleteCharsAfter: Int, text: String): Boolean {
+        val ic = ic.get() ?: return false
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        if (deleteCharsBefore > 0 || deleteCharsAfter > 0) {
+            ic.deleteSurroundingText(deleteCharsBefore, deleteCharsAfter)
+        }
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    /**
      * Replaces the word before the cursor and the candidate in one native editor write, so the
      * intermediate "typed word disappearing" frame is never drawn.
      */
