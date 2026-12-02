@@ -353,7 +353,8 @@ class NlpManager(context: Context) {
                    // menu is visible to prevent annoying UI changes
         }*/
         val isSelection = imeController.snapshotState().content.selection.isNotCollapsed()
-        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection
+        val hasPhoneticRaw = imeController.phoneticLatinFlow.value.isNotEmpty()
+        val isExpanded = (list1.isNullOrEmpty() && list2.isNullOrEmpty() && !hasPhoneticRaw) || isSelection
         if (isExpanded == lastAutoExpandedSmartbarActions) {
             return
         }
