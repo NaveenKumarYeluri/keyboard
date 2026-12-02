@@ -1372,19 +1372,28 @@ class ImeController(
             // Read the word and lookahead from the native editor. Cached K3 content can lag in web
             // and plain-text editors, which previously made auto-space think a space already existed.
             val nativeBefore = state.editor.getTextBeforeSelection(100).orEmpty()
-            val currentWord = if (isTeluguPhonetic && phoneticOutput.isNotEmpty()) {
+            val nativeAfter = state.editor.getTextAfterSelection(100).orEmpty()
+            val currentWordBefore = if (isTeluguPhonetic && phoneticOutput.isNotEmpty()) {
                 phoneticOutput
             } else {
                 nativeBefore.takeLastWhile { it.isLetterOrDigit() || it == '\'' }
             }
+            val currentWordAfter = if (isTeluguPhonetic && phoneticOutput.isNotEmpty()) {
+                ""
+            } else {
+                nativeAfter.takeWhile { it.isLetterOrDigit() || it == '\'' }
+            }
+            val currentWord = currentWordBefore + currentWordAfter
             val currentWordLength = currentWord.codePointCount(0, currentWord.length)
             val currentWordNativeLength = currentWord.length
+            val charAfterWord = nativeAfter.drop(currentWordAfter.length).firstOrNull()
             clearPhoneticBuffer()
             // A newline is not an existing word separator for auto-space. Joplin/CodeMirror can
             // report the end-of-line newline as the next character, which previously suppressed
             // the space entirely.
             val autoSpace = forceAutoSpace ?: (
-                prefs.suggestion.autoSpaceAfterSuggestionPick.get() && !hasHorizontalSpaceAfterCursor()
+                prefs.suggestion.autoSpaceAfterSuggestionPick.get() &&
+                    charAfterWord != ' ' && charAfterWord != '\t'
                 )
             // Commit the word and its trailing space in one editor write. A separate emitText(" ")
             // performs another whole-context composing replace, which some rich editors drop.
@@ -1419,7 +1428,20 @@ class ImeController(
             } else {
                 // Delete the typed word and commit the candidate in a single native edit. Doing the
                 // deletion first made the typed word visibly blink before the suggestion appeared.
-                if (!state.editor.replaceTextBeforeCursorNatively(currentWordNativeLength, finalText)) {
+                val replaced = if (currentWordAfter.isEmpty()) {
+                    state.editor.replaceTextBeforeCursorNatively(currentWordNativeLength, finalText)
+                } else {
+                    val selection = state.editor.getSelectionRange()
+                    if (selection != null && selection.isCollapsed) {
+                        val start = (selection.start - currentWordBefore.length).coerceAtLeast(0)
+                        val end = (selection.end + currentWordAfter.length).coerceAtLeast(start)
+                        state.editor.setSelectionRange(EditorSelection(start, end))
+                        state.editor.commitTextAtCursor(finalText)
+                    } else {
+                        false
+                    }
+                }
+                if (!replaced) {
                     deletePrecisely(currentWordLength, OperationUnit.CHARACTERS)
                     reevaluateInputShiftState()
                     super.emitText(finalText.asK3String())
