@@ -825,11 +825,78 @@ class ImeController(
         }
 
         /**
+         * Realigns the raw Latin buffer after a native deletion that did not go through
+         * [emitBackspace]. Swipe/selection deletes used to leave the old raw word intact, so
+         * deleting "ti" from "sti" kept raw "st" and typing "i" rebuilt "sti" with the old "t".
+         * [resetContent] clears the buffer, so the caller must pass the pre-delete values.
+         */
+        private fun syncPhoneticBufferAfterNativeDeletion(
+            rawBefore: String,
+            outputBefore: String,
+            beforeText: String?,
+            afterTextOverride: String? = null,
+        ) {
+            if (!isTeluguPhonetic || rawBefore.isEmpty() || outputBefore.isEmpty()) return
+            val afterText = afterTextOverride ?: state.editor.getTextBeforeSelection(100).orEmpty()
+            if (afterText.endsWith(outputBefore)) return
+
+            val remainingOutput = if (
+                beforeText != null && afterText.length < beforeText.length && beforeText.startsWith(afterText)
+            ) {
+                outputBefore.dropLast((beforeText.length - afterText.length).coerceAtMost(outputBefore.length))
+            } else {
+                // Without a reliable native snapshot, only accept an unambiguous one-code-point trim.
+                outputBefore.dropLast(1).takeIf { it.isNotEmpty() && afterText.endsWith(it) }
+                    ?: run {
+                        clearPhoneticBuffer()
+                        return
+                    }
+            }
+            if (remainingOutput.isEmpty()) {
+                clearPhoneticBuffer()
+                return
+            }
+
+            var matchedRaw = ""
+            var matchedOutput = ""
+            for (length in 1..rawBefore.length) {
+                val candidateRaw = rawBefore.take(length)
+                val candidateOutput = phoneticOutputFor(candidateRaw)
+                if (candidateOutput == remainingOutput) {
+                    matchedRaw = candidateRaw
+                    matchedOutput = candidateOutput
+                }
+            }
+            if (matchedRaw.isEmpty()) {
+                clearPhoneticBuffer()
+            } else {
+                updatePhoneticLatin(matchedRaw)
+                phoneticOutput = matchedOutput
+            }
+        }
+
+        /**
          * Deletes [count] units before the cursor, or the current selection if there is one.
          */
         fun deletePrecisely(count: Int, unit: OperationUnit) {
             if (count <= 0) return
             val editor = state.editor
+            val rawBefore = phoneticLatin
+            val outputBefore = phoneticOutput
+            val beforeText = if (isTeluguPhonetic && rawBefore.isNotEmpty()) {
+                editor.getTextBeforeSelection(100)
+            } else {
+                null
+            }
+            fun syncPhoneticAfterDelete(afterTextOverride: String? = null) {
+                syncPhoneticBufferAfterNativeDeletion(
+                    rawBefore = rawBefore,
+                    outputBefore = outputBefore,
+                    beforeText = beforeText,
+                    afterTextOverride = afterTextOverride,
+                )
+            }
+
             if (count == 1 && unit == OperationUnit.CHARACTERS) {
                 // Jetpack Compose TextFields report stale text after InputConnection deletions,
                 // which makes K3 target the preceding space (or older text) on the next backspace.
@@ -848,9 +915,15 @@ class ImeController(
                             after.selection.start == beforeSelection.start &&
                             after.surroundingText.textBefore == beforeBackspace.textBefore &&
                             after.surroundingText.textSelected == beforeBackspace.textSelected
+                        val localAfterText = if (looksStale) {
+                            after.surroundingText.textBefore.dropLast(1)
+                        } else {
+                            null
+                        }
                         if (looksStale) {
                             applyLocalBackspaceToComposeContent()
                         }
+                        syncPhoneticAfterDelete(localAfterText)
                         return
                     }
                 }
@@ -861,16 +934,19 @@ class ImeController(
                     editor.deleteSurroundingText(1, 0)
                 }
                 resyncContentAfterNativeEdit()
+                syncPhoneticAfterDelete()
                 return
             }
             val selection = editor.getSelectionRange() ?: return
             if (selection.end > selection.start) {
                 deleteSelectionFromGesture(selection)
+                syncPhoneticAfterDelete()
                 return
             }
             val target = editor.selectionBefore(count, unit, selection) ?: return
             if (target.end > target.start) {
                 deleteSelectionFromGesture(target)
+                syncPhoneticAfterDelete()
             }
         }
 
