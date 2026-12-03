@@ -40,10 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.ime.keyboard3.LocalImeController
+import dev.patrickgold.florisboard.ime.keyboard3.TeluguPhoneticTransliterator
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.LocalInteractionController
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.RawLatinSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.theme.FlorisImeUi
 import dev.patrickgold.florisboard.nlpManager
 import dev.patrickgold.florisboard.subtypeManager
@@ -83,6 +85,24 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                 for (candidate in candidates) {
                     if (seen.add(candidate.text.toString().lowercase())) {
                         add(candidate)
+                    }
+                }
+                // Keep a Telugu option available even when the offline dictionary has no
+                // alias for this word. Dictionary-backed candidates always take priority.
+                val hasTeluguCandidate = candidates.any { candidate ->
+                    candidate.text.any { it in '\u0C00'..'\u0C7F' }
+                }
+                if (!hasTeluguCandidate) {
+                    val transliterated = TeluguPhoneticTransliterator.transliterate(phoneticLatin)
+                    if (transliterated.isNotEmpty() && seen.add(transliterated.lowercase())) {
+                        add(
+                            WordSuggestionCandidate(
+                                text = transliterated,
+                                secondaryText = "Telugu",
+                                confidence = 0.5,
+                                isEligibleForUserRemoval = false,
+                            ),
+                        )
                     }
                 }
             }

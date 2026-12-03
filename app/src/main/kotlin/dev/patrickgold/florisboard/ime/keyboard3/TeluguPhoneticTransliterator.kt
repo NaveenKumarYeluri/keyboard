@@ -64,17 +64,17 @@ object TeluguPhoneticTransliterator {
         "kh" to "\u0C16",
         "gh" to "\u0C18",
         "ng" to "\u0C19",
-        "ch" to "\u0C1B",
+        "ch" to "\u0C1A",
         "jh" to "\u0C1D",
         "ny" to "\u0C1E",
         "tt" to "\u0C1F",
         "th" to "\u0C25",
         "dd" to "\u0C21",
         "dh" to "\u0C27",
-        "nn" to "\u0C23",
+        "nn" to "\u0C28\u0C4D\u0C28",
         "ph" to "\u0C2B",
         "bh" to "\u0C2D",
-        "ll" to "\u0C33",
+        "ll" to "\u0C32\u0C4D\u0C32",
         "sh" to "\u0C36",
         "shh" to "\u0C37",
         "k" to "\u0C15",
@@ -181,7 +181,15 @@ object TeluguPhoneticTransliterator {
 
     private fun appendVowelSign(raw: String, index: Int, out: StringBuilder): Int {
         val vowel = VOWEL_SIGNS.firstOrNull { raw.startsWith(it.first, index) } ?: return index
-        out.append(vowel.second)
+        val atWordEnd = index + vowel.first.length == raw.length
+        // Word-final e/o are long in most Telugu words and in common English loanwords
+        // (for example "namaste" and "hello"). Keep the short sign elsewhere.
+        val sign = when {
+            atWordEnd && vowel.first == "e" -> "\u0C47"
+            atWordEnd && vowel.first == "o" -> "\u0C4B"
+            else -> vowel.second
+        }
+        out.append(sign)
         return index + vowel.first.length
     }
 
