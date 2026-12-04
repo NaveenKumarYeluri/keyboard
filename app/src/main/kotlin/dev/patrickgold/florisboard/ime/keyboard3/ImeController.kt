@@ -710,14 +710,23 @@ class ImeController(
         fun handleUpdateSelection(newSelection: K3TextRange) {
             val expected = expectedContentQueue.popUntilOrNull { it.selection == newSelection }
             if (expected != null && !expected.verifyText) {
+                // Live gesture selection: dedupe without rebuilding content.
                 flogDebug { "DEDUPLICATED!!1" }
                 return
             }
             val surroundingText = state.editor.getSurroundingText(50, 10)
-            if (expected != null && isSurroundingTextInSync(surroundingText)) {
-                // The selection callback was caused by our own edit and the editor text has caught
-                // up. Rebuilding K3 content here would be wasted work.
-                flogDebug { "DEDUPLICATED!!1" }
+            if (isSurroundingTextInSync(surroundingText)) {
+                // The editor text did not change, so this callback only reports a caret/selection
+                // move or a delayed duplicate of our own edit. Rebuilding content here would call
+                // finishComposingText for every cursor update, which makes editors redraw (blink)
+                // the word right after a suggestion is picked. Track the caret and stop.
+                val relativeSelection = K3TextRange(
+                    surroundingText.textBefore.length,
+                    surroundingText.textBefore.length + surroundingText.textSelected.length,
+                )
+                if (state.content.selection != relativeSelection) {
+                    state = state.copy(content = state.content.copy(selection = relativeSelection))
+                }
                 return
             }
             resetContent(newSelection, surroundingText)
@@ -1398,9 +1407,10 @@ class ImeController(
             // Commit the word and its trailing space in one editor write. A separate emitText(" ")
             // performs another whole-context composing replace, which some rich editors drop.
             val finalText = if (autoSpace) "$text " else text
-            // Always replace the native word directly. K3's cached context can be limited to the
-            // composed word in rich editors, so rebuilding the whole-context prefix could delete
-            // the space and words before the correction.
+            // Replace the native word directly, selecting the word and committing in one write so
+            // rich editors do not render a missing-word frame. K3's cached context can be limited
+            // to the composed word in rich editors, so rebuilding the whole-context prefix could
+            // delete the space and words before the correction.
             val replaced = state.editor.replaceTextAroundCursorNatively(
                 deleteCharsBefore = currentWordBefore.length,
                 deleteCharsAfter = currentWordAfter.length,

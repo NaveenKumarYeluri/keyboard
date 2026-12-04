@@ -220,12 +220,35 @@ open class ImeEditor(
     }
 
     /**
-     * Replaces the word around the cursor and commits [text] in one native batch. Ending the
-     * composing region first makes deleteSurroundingText remove exactly the requested characters
-     * instead of letting rich editors such as WhatsApp extend the deletion into the word before.
+     * Replaces the word around the cursor and commits [text] in one native batch. Selecting the
+     * word and committing it is atomic, whereas rich editors such as Telegram draw a separate
+     * deleteSurroundingText + commitText pair as two frames, which made the word visibly blink
+     * when a suggestion was picked.
      */
     fun replaceTextAroundCursorNatively(deleteCharsBefore: Int, deleteCharsAfter: Int, text: String): Boolean {
         val ic = ic.get() ?: return false
+        val beforeText = ic.getTextBeforeCursor(SELECTION_LOOKBACK, 0)?.toString()
+        val selectedText = ic.getSelectedText(0)?.toString().orEmpty()
+        // Absolute selection coordinates can only be derived while the whole text before the
+        // cursor fits into the lookback window. Fall back to relative deletion in long documents.
+        if (beforeText != null && beforeText.length < SELECTION_LOOKBACK) {
+            val start = (beforeText.length - deleteCharsBefore).coerceAtLeast(0)
+            val end = (beforeText.length + selectedText.length + deleteCharsAfter).coerceAtLeast(start)
+            ic.beginBatchEdit()
+            ic.finishComposingText()
+            val selected = start >= end || ic.setSelection(start, end)
+            if (selected) {
+                ic.commitText(text, 1)
+            } else {
+                // Some editors reject setSelection; the relative path still works there.
+                if (deleteCharsBefore > 0 || deleteCharsAfter > 0) {
+                    ic.deleteSurroundingText(deleteCharsBefore, deleteCharsAfter)
+                }
+                ic.commitText(text, 1)
+            }
+            ic.endBatchEdit()
+            return true
+        }
         ic.beginBatchEdit()
         ic.finishComposingText()
         if (deleteCharsBefore > 0 || deleteCharsAfter > 0) {
