@@ -34,6 +34,12 @@ object TeluguPhoneticTransliterator {
         "st" to "\u0C38\u0C4D\u0C24",
         "mp" to "\u0C02\u0C2A",
         "mb" to "\u0C02\u0C2C",
+        "nch" to "\u0C02\u0C1A",
+        "nsh" to "\u0C02\u0C36",
+        "nt" to "\u0C02\u0C24",
+        "nk" to "\u0C02\u0C15",
+        "ng" to "\u0C02\u0C17",
+        "nj" to "\u0C02\u0C1C",
         "shr" to "\u0C36\u0C4D\u0C30",
         "thr" to "\u0C25\u0C4D\u0C30",
         "khr" to "\u0C16\u0C4D\u0C30",
@@ -54,7 +60,7 @@ object TeluguPhoneticTransliterator {
         "vr" to "\u0C35\u0C4D\u0C30",
         "sr" to "\u0C38\u0C4D\u0C30",
         "hr" to "\u0C39\u0C4D\u0C30",
-        "nd" to "\u0C28\u0C4D\u0C26",
+        "nd" to "\u0C02\u0C26",
     ).sortedByDescending { it.first.length }
 
     private val CONSONANTS = listOf(
@@ -184,9 +190,11 @@ object TeluguPhoneticTransliterator {
         val atWordEnd = index + vowel.first.length == raw.length
         // Word-final e/o are long in most Telugu words and in common English loanwords
         // (for example "namaste" and "hello"). Keep the short sign elsewhere.
+        // A final "av" is the long aa in verb forms such as chestunnav and vastav.
         val sign = when {
             atWordEnd && vowel.first == "e" -> "\u0C47"
             atWordEnd && vowel.first == "o" -> "\u0C4B"
+            vowel.first == "a" && raw.substring(index) == "av" -> "\u0C3E"
             else -> vowel.second
         }
         out.append(sign)
