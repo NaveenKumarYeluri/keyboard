@@ -73,9 +73,9 @@ object TeluguPhoneticTransliterator {
         "ch" to "\u0C1A",
         "jh" to "\u0C1D",
         "ny" to "\u0C1E",
-        "tt" to "\u0C1F",
+        "tt" to "\u0C1F\u0C4D\u0C1F",
         "th" to "\u0C25",
-        "dd" to "\u0C21",
+        "dd" to "\u0C21\u0C4D\u0C21",
         "dh" to "\u0C27",
         "nn" to "\u0C28\u0C4D\u0C28",
         "ph" to "\u0C2B",
@@ -130,8 +130,8 @@ object TeluguPhoneticTransliterator {
         "a" to "\u0C05",
         "i" to "\u0C07",
         "u" to "\u0C09",
-        "e" to "\u0C0F",
-        "o" to "\u0C13",
+        "e" to "\u0C0E",
+        "o" to "\u0C12",
     ).sortedByDescending { it.first.length }
 
     fun transliterate(input: String): String {
@@ -154,18 +154,17 @@ object TeluguPhoneticTransliterator {
 
             val consonant = CONSONANTS.firstOrNull { raw.startsWith(it.first, index) }
             if (consonant != null) {
-                out.append(consonant.second)
                 index += consonant.first.length
+                // A trailing m is much more commonly the anusvara in Telugu words, so replace it
+                // instead of emitting a separate మ followed by the anusvara.
+                if (consonant.first == "m" && (index == raw.length || !isAsciiLetter(raw[index]))) {
+                    out.append(ANUSVARA)
+                    continue
+                }
+                out.append(consonant.second)
                 val nextIndex = appendVowelSign(raw, index, out)
                 if (nextIndex == index) {
-                    // A trailing m is much more commonly the anusvara in Telugu words.
-                    out.append(
-                        if (consonant.first == "m" && (index == raw.length || !isAsciiLetter(raw[index]))) {
-                            ANUSVARA
-                        } else {
-                            VIRAMA
-                        },
-                    )
+                    out.append(VIRAMA)
                 } else {
                     index = nextIndex
                 }
