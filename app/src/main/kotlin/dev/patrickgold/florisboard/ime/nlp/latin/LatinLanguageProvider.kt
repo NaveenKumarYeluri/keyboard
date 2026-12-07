@@ -304,13 +304,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             for (correction in findCorrections(composingWord, locale, maxCandidateCount)) {
                 val confidence = computeConfidence(correction, composingWord, locale)
                 candidates.getOrPut(correction) { confidence }
-                // Only one-edit substitutions are safe enough for silent replacement. Prefix
-                // completions and fuzzy two-edit matches must remain manual picks.
-                if (confidence >= 0.7 &&
-                    boundedLevenshteinDistance(composingWord, correction, 1) == 1
-                ) {
-                    autoCommitCorrections.add(correction)
-                }
+                // Keep close corrections as manual suggestions only. Auto-replacing unknown Latin
+                // words is harmful when users type non-English words on an English keyboard.
             }
             // Handle common adjacent-letter swaps such as "teh" -> "the", which Levenshtein
             // distance alone scores as two edits and would otherwise miss.
@@ -323,7 +318,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 if (correction == composingWord || !isKnownWord(correction, locale)) continue
                 val confidence = maxOf(computeConfidence(correction, composingWord, locale), 0.8)
                 candidates[correction] = maxOf(candidates.getOrDefault(correction, 0.0), confidence)
-                autoCommitCorrections.add(correction)
+                // Swaps are a strong typo signal; only auto-commit when the correction is clearly
+                // better than keeping the unknown typed word.
+                if (confidence >= 0.9) {
+                    autoCommitCorrections.add(correction)
+                }
             }
         }
 

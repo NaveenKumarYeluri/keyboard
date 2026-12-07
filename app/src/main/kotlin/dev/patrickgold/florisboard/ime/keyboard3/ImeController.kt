@@ -156,6 +156,14 @@ class ImeController(
     @Volatile
     private var glideBackspaceWordLength = 0
 
+    private data class AutoCorrectionUndo(
+        val typedWord: String,
+        val committedText: String,
+    )
+
+    @Volatile
+    private var pendingAutoCorrectionUndo: AutoCorrectionUndo? = null
+
     /**
      * SubtypeManager reads the preference datastore when it is constructed, so it must only be
      * created after [FlorisApplication.preferenceStoreLoaded] becomes true. Creating it eagerly
@@ -357,6 +365,7 @@ class ImeController(
         activeLayoutId = layoutId
         glideBackspaceWordLength = 0
         clearPhoneticBuffer()
+        clearAutoCorrectionUndo()
         // A layout switch can happen after the editor info was applied. Commit any region from the
         // previous layout; evaluateCompositionOf also checks the active layout for future edits.
         activeState.value.editor.finishComposingText()
@@ -365,6 +374,35 @@ class ImeController(
     private fun clearPhoneticBuffer() {
         updatePhoneticLatin("")
         phoneticOutput = ""
+    }
+
+    private fun clearAutoCorrectionUndo() {
+        pendingAutoCorrectionUndo = null
+    }
+
+    private fun tryRevertAutoCorrectionOnBackspace(): Boolean {
+        val undo = pendingAutoCorrectionUndo ?: return false
+        pendingAutoCorrectionUndo = null
+        val before = state.editor.getTextBeforeSelection((undo.committedText.length + 2).coerceAtLeast(8)).orEmpty()
+        val replacement = when {
+            undo.hadTrailingSpace && before.endsWith(undo.committedText + " ") -> {
+                undo.committedText + " "
+            }
+            before.endsWith(undo.committedText) -> undo.committedText
+            else -> return false
+        }
+        val replaced = state.editor.replaceTextAroundCursorNatively(
+            deleteCharsBefore = replacement.length,
+            deleteCharsAfter = 0,
+            text = undo.typedWord + if (replacement.endsWith(" ")) " " else "",
+        )
+        if (!replaced) {
+            deletePrecisely(replacement.codePointCount(0, replacement.length), OperationUnit.CHARACTERS)
+            state.editor.commitTextAtCursor(undo.typedWord + if (replacement.endsWith(" ")) " " else "")
+        }
+        resyncContentAfterNativeEdit()
+        reevaluateInputShiftState()
+        return true
     }
 
     /**
@@ -1028,6 +1066,7 @@ class ImeController(
             glideBackspaceWordLength = 0
             val text = value.toText()
             if (isTeluguPhonetic && text.length == 1 && text[0].let { it in 'a'..'z' || it in 'A'..'Z' }) {
+                clearAutoCorrectionUndo()
                 val raw = phoneticLatin + text.lowercase()
                 val output = phoneticOutputFor(raw)
                 replacePhoneticOutput(output)
@@ -1036,6 +1075,9 @@ class ImeController(
                 expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
                 return
+            }
+            if (text.isNotEmpty() && !text[0].isWhitespace() && text[0] !in ".,!?;:") {
+                clearAutoCorrectionUndo()
             }
             clearPhoneticBuffer()
             if (prefs.correction.autoReplaceMistypedWords.get() &&
@@ -1063,10 +1105,20 @@ class ImeController(
                     }
                 }
                 if (autoCandidate != null) {
-                    emitCompletion(autoCandidate, forceAutoSpace = false)
+                    val typedBefore = typedWord
+                    val committed = emitCompletion(autoCandidate, forceAutoSpace = false)
+                    if (committed) {
+                        val committedText = autoCandidate.text.toString()
+                        val separator = value.toText()
+                        pendingAutoCorrectionUndo = AutoCorrectionUndo(
+                            typedWord = typedBefore,
+                            committedText = committedText + separator,
+                        )
+                    }
                     commitTypedTextNatively(value.toText())
                     return
                 }
+                clearAutoCorrectionUndo()
                 // "hello ." -> "hello." is a common mistyped-punctuation case.
                 if (text[0] in ".,!?;:") {
                     val before = state.editor.getTextBeforeSelection(4).orEmpty()
@@ -1214,16 +1266,21 @@ class ImeController(
                 // just-committed glide output in one native deletion.
                 glideBackspaceWordLength = 0
                 clearPhoneticBuffer()
+                clearAutoCorrectionUndo()
                 deletePrecisely(glideWordLength, OperationUnit.CHARACTERS)
                 reevaluateInputShiftState()
                 return
             }
             if (isTeluguPhonetic && phoneticLatin.isNotEmpty()) {
+                clearAutoCorrectionUndo()
                 val raw = phoneticLatin.dropLast(1)
                 val output = phoneticOutputFor(raw)
                 replacePhoneticOutput(output)
                 updatePhoneticLatin(raw)
                 phoneticOutput = output
+                return
+            }
+            if (tryRevertAutoCorrectionOnBackspace()) {
                 return
             }
             clearPhoneticBuffer()
@@ -1377,6 +1434,7 @@ class ImeController(
         }
 
         fun emitCompletion(candidate: SuggestionCandidate, forceAutoSpace: Boolean? = null): Boolean {
+            clearAutoCorrectionUndo()
             val text = candidate.text.toString()
             if (text.isEmpty() || state.editor.info.isRawInputEditor) return false
             // Read the word and lookahead from the native editor. Cached K3 content can lag in web
