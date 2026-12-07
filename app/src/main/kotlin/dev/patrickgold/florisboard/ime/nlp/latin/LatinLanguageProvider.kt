@@ -308,7 +308,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 // words is harmful when users type non-English words on an English keyboard.
             }
             // Handle common adjacent-letter swaps such as "teh" -> "the", which Levenshtein
-            // distance alone scores as two edits and would otherwise miss.
+            // distance alone scores as two edits and would otherwise miss. Keep them as manual
+            // suggestions only; auto-replacing unknown Latin words breaks non-English typing.
             for (index in 0 until composingWord.length - 1) {
                 val chars = composingWord.toCharArray()
                 val swapped = chars[index]
@@ -318,11 +319,6 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 if (correction == composingWord || !isKnownWord(correction, locale)) continue
                 val confidence = maxOf(computeConfidence(correction, composingWord, locale), 0.8)
                 candidates[correction] = maxOf(candidates.getOrDefault(correction, 0.0), confidence)
-                // Swaps are a strong typo signal; only auto-commit when the correction is clearly
-                // better than keeping the unknown typed word.
-                if (confidence >= 0.9) {
-                    autoCommitCorrections.add(correction)
-                }
             }
         }
 
