@@ -194,6 +194,32 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         return getAliasIndex(locale.language).aliases[typed]?.lowercase(locale) == normalizedWord
     }
 
+    private fun aliasLookupKeys(raw: String): List<String> {
+        val base = raw.lowercase()
+        val out = linkedSetOf(base)
+        fun add(value: String) {
+            if (value.isNotEmpty()) out.add(value)
+        }
+        val folded = base
+            .replace("aa", "a")
+            .replace("ee", "i")
+            .replace("ii", "i")
+            .replace("oo", "u")
+            .replace("uu", "u")
+            .replace("ou", "u")
+        add(folded)
+        if (base.startsWith("vu")) add("u" + base.drop(2))
+        if (folded.startsWith("vu")) add("u" + folded.drop(2))
+        if (base.startsWith("vo")) add("o" + base.drop(2))
+        add(base.replace("iy", "i"))
+        add(folded.replace("iy", "i"))
+        // Common typed Telugu endings: "aithe/iyte" style.
+        if (base.endsWith("te") && base.length > 2) add(base.dropLast(2) + "the")
+        if (base.endsWith("ti") && base.length > 2) add(base.dropLast(2) + "di")
+        if (base.endsWith("di") && base.length > 2) add(base.dropLast(2) + "ti")
+        return out.toList()
+    }
+
     /**
      * Resolves an exact raw Latin buffer to its canonical Telugu word. The keyboard uses this
      * while composing so a known word is displayed correctly before the user taps a candidate.
@@ -203,7 +229,12 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (typed.isEmpty() || !typed.all { it in 'a'..'z' || it == '\'' }) return null
         // Do not load a large asset on the keyboard thread. Preload populates this map; until then
         // the rule-based transliterator is used and suggestions still work once preload completes.
-        return aliasDictionaries[locale.language]?.aliases?.get(typed)
+        val aliases = aliasDictionaries[locale.language]?.aliases ?: return null
+        for (key in aliasLookupKeys(typed)) {
+            val match = aliases[key]
+            if (match != null) return match
+        }
+        return null
     }
 
     override suspend fun preload(subtype: Subtype) = withContext(Dispatchers.IO) {
@@ -337,36 +368,44 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // Telugu, but the suggestion query is the raw Latin word the user typed.
         val aliasIndex = getAliasIndex(locale.language)
         if (aliasIndex.aliases.isNotEmpty() && isLatinInput) {
-            aliasIndex.aliases[composingWord]?.let { word ->
+            val lookupKeys = aliasLookupKeys(composingWord)
+            for ((index, key) in lookupKeys.withIndex()) {
+                val word = aliasIndex.aliases[key] ?: continue
                 val frequency = dictionary.words[word] ?: 255
+                val exactBoost = if (index == 0) 0.995 else 0.985
                 candidates[word] = maxOf(
                     candidates.getOrDefault(word, 0.0),
-                    maxOf(computeBaseConfidence(frequency, dictionary), 0.99),
+                    maxOf(computeBaseConfidence(frequency, dictionary), exactBoost),
                 )
                 aliasInputWords.add(word)
             }
-            for ((alias, word) in aliasIndex.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
-                if (alias.length == composingWord.length) continue
-                val frequency = dictionary.words[word] ?: 128
-                candidates[word] = maxOf(
-                    candidates.getOrDefault(word, 0.0),
-                    computeBaseConfidence(frequency, dictionary) *
-                        prefixProximity(alias.length - composingWord.length),
-                )
-                aliasInputWords.add(word)
+            val prefixKeys = lookupKeys.take(4)
+            for (key in prefixKeys) {
+                for ((alias, word) in aliasIndex.prefixes.withPrefix(key, MAX_PREFIX_RESULTS)) {
+                    if (alias.length == key.length) continue
+                    val frequency = dictionary.words[word] ?: 128
+                    candidates[word] = maxOf(
+                        candidates.getOrDefault(word, 0.0),
+                        computeBaseConfidence(frequency, dictionary) *
+                            prefixProximity(alias.length - key.length),
+                    )
+                    aliasInputWords.add(word)
+                }
             }
             // Long words are often typed with one natural spelling mistake or a shorter vowel.
             // Search only aliases sharing a long prefix instead of comparing the whole asset.
-            if (!typedWordIsKnown && composingWord.length >= 3) {
+            if (composingWord.length >= 3) {
                 val maxDist = if (composingWord.length >= 7) 2 else 1
-                for (correction in findAliasCorrections(composingWord, aliasIndex, maxDist)) {
-                    val frequency = dictionary.words[correction.word] ?: 128
-                    val confidence = computeBaseConfidence(frequency, dictionary) *
-                        (1.0 - CONFIDENCE_DECAY_PER_DISTANCE * correction.distance)
-                    if (confidence > 0.1) {
-                        candidates[correction.word] =
-                            maxOf(candidates.getOrDefault(correction.word, 0.0), confidence)
-                        aliasInputWords.add(correction.word)
+                for (key in prefixKeys) {
+                    for (correction in findAliasCorrections(key, aliasIndex, maxDist)) {
+                        val frequency = dictionary.words[correction.word] ?: 128
+                        val confidence = computeBaseConfidence(frequency, dictionary) *
+                            (1.0 - CONFIDENCE_DECAY_PER_DISTANCE * correction.distance)
+                        if (confidence > 0.1) {
+                            candidates[correction.word] =
+                                maxOf(candidates.getOrDefault(correction.word, 0.0), confidence)
+                            aliasInputWords.add(correction.word)
+                        }
                     }
                 }
             }
