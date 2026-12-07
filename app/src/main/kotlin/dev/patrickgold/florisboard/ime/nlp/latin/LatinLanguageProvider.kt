@@ -383,6 +383,13 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             candidates[userWord] = maxOf(candidates.getOrDefault(userWord, 0.0), userCandidate.confidence)
         }
 
+        // Always keep the exact typed word visible. This prevents non-English words typed on an
+        // English keyboard from being hidden by close dictionary corrections, and lets the user
+        // pick their original word intentionally.
+        if (isLatinInput) {
+            candidates.getOrPut(composingWord) { if (typedWordIsKnown) 0.98 else 0.96 }
+        }
+
         candidates.entries
             .sortedByDescending { it.value }
             .take(maxCandidateCount)
