@@ -158,7 +158,8 @@ class ImeController(
 
     private data class AutoCorrectionUndo(
         val typedWord: String,
-        val committedText: String,
+        val committedWord: String,
+        val separator: String,
     )
 
     @Volatile
@@ -378,31 +379,6 @@ class ImeController(
 
     private fun clearAutoCorrectionUndo() {
         pendingAutoCorrectionUndo = null
-    }
-
-    private fun tryRevertAutoCorrectionOnBackspace(): Boolean {
-        val undo = pendingAutoCorrectionUndo ?: return false
-        pendingAutoCorrectionUndo = null
-        val before = state.editor.getTextBeforeSelection((undo.committedText.length + 2).coerceAtLeast(8)).orEmpty()
-        val replacement = when {
-            undo.hadTrailingSpace && before.endsWith(undo.committedText + " ") -> {
-                undo.committedText + " "
-            }
-            before.endsWith(undo.committedText) -> undo.committedText
-            else -> return false
-        }
-        val replaced = state.editor.replaceTextAroundCursorNatively(
-            deleteCharsBefore = replacement.length,
-            deleteCharsAfter = 0,
-            text = undo.typedWord + if (replacement.endsWith(" ")) " " else "",
-        )
-        if (!replaced) {
-            deletePrecisely(replacement.codePointCount(0, replacement.length), OperationUnit.CHARACTERS)
-            state.editor.commitTextAtCursor(undo.typedWord + if (replacement.endsWith(" ")) " " else "")
-        }
-        resyncContentAfterNativeEdit()
-        reevaluateInputShiftState()
-        return true
     }
 
     /**
@@ -1112,7 +1088,8 @@ class ImeController(
                         val separator = value.toText()
                         pendingAutoCorrectionUndo = AutoCorrectionUndo(
                             typedWord = typedBefore,
-                            committedText = committedText + separator,
+                            committedWord = committedText,
+                            separator = separator,
                         )
                     }
                     commitTypedTextNatively(value.toText())
@@ -1280,8 +1257,27 @@ class ImeController(
                 phoneticOutput = output
                 return
             }
-            if (tryRevertAutoCorrectionOnBackspace()) {
-                return
+            val undo = pendingAutoCorrectionUndo
+            if (undo != null) {
+                val committed = undo.committedWord + undo.separator
+                val before = state.editor.getTextBeforeSelection((committed.length + 1).coerceAtLeast(8)).orEmpty()
+                if (before.endsWith(committed)) {
+                    pendingAutoCorrectionUndo = null
+                    val restored = undo.typedWord + undo.separator
+                    val replaced = state.editor.replaceTextAroundCursorNatively(
+                        deleteCharsBefore = committed.length,
+                        deleteCharsAfter = 0,
+                        text = restored,
+                    )
+                    if (!replaced) {
+                        deletePrecisely(committed.codePointCount(0, committed.length), OperationUnit.CHARACTERS)
+                        state.editor.commitTextAtCursor(restored)
+                    }
+                    resyncContentAfterNativeEdit()
+                    reevaluateInputShiftState()
+                    return
+                }
+                pendingAutoCorrectionUndo = null
             }
             clearPhoneticBuffer()
             // Native deletion is essential here: the K3 base implementation rewrites the whole
