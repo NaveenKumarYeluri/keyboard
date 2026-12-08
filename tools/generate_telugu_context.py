@@ -43,6 +43,15 @@ SCALE = 255
 # a useful base frequency so they appear in suggestions, while context scoring
 # decides when they are actually relevant.
 CURATED_DICTIONARY = {
+    "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41": 170,
+    "\u0C07\u0C02\u0C15\u0C47\u0C02\u0C1F\u0C3F": 150,
+    "\u0C2C\u0C3E\u0C17\u0C3E\u0C28\u0C47": 170,
+    "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C35\u0C3E": 150,
+    "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41": 150,
+    "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41": 140,
+    "\u0C05\u0C2F\u0C3F\u0C24\u0C47": 170,
+    "\u0C1A\u0C42\u0C21\u0C41": 150,
+    "\u0C12\u0C15\u0C1F\u0C3F": 180,
     "పుట్టినరోజు": 180,
     "పుట్టినరోజున": 160,
     "పుట్టినరోజుకు": 160,
@@ -211,6 +220,43 @@ CURATED_ALIASES = {
 # The corpus-derived aliases often use vowel-stripped keys (kastam -> kshtm), so
 # these curated entries make everyday words resolve to the right Telugu word.
 NATURAL_ALIASES = {
+    # Common conversational forms seen in real typing.
+    "okati": "\u0C12\u0C15\u0C1F\u0C3F",
+    "okate": "\u0C12\u0C15\u0C1F\u0C47",
+    "mari": "\u0C2E\u0C30\u0C3F",
+    "chudu": "\u0C1A\u0C42\u0C21\u0C41",
+    "choodu": "\u0C1A\u0C42\u0C21\u0C41",
+    "baagane": "\u0C2C\u0C3E\u0C17\u0C3E\u0C28\u0C47",
+    "bagane": "\u0C2C\u0C3E\u0C17\u0C3E\u0C28\u0C47",
+    "vunnava": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C35\u0C3E",
+    "vunnaavaa": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C35\u0C3E",
+    "vunnaava": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C35\u0C3E",
+    "vunaava": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C35\u0C3E",
+    "vunnanu": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "vunnaanu": "\u0C35\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "visheshalu": "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41",
+    "visheshulu": "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41",
+    "viseshaalu": "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41",
+    "viseshalu": "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41",
+    "vishesalu": "\u0C35\u0C3F\u0C36\u0C47\u0C37\u0C3E\u0C32\u0C41",
+    "chebuthunnanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "chebutunnanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "chebuthunanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "chebutunanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "chebutunannaanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "chebuthunnaanu": "\u0C1A\u0C46\u0C2C\u0C41\u0C24\u0C41\u0C28\u0C4D\u0C28\u0C3E\u0C28\u0C41",
+    "aithe": "\u0C10\u0C24\u0C47",
+    "ayithe": "\u0C10\u0C24\u0C47",
+    "aite": "\u0C10\u0C24\u0C47",
+    "iyte": "\u0C10\u0C24\u0C47",
+    "aithey": "\u0C10\u0C24\u0C47",
+    "inkenti": "\u0C07\u0C02\u0C15\u0C47\u0C02\u0C1F\u0C3F",
+    "inkemti": "\u0C07\u0C02\u0C15\u0C47\u0C02\u0C1F\u0C3F",
+    "inkemiti": "\u0C07\u0C02\u0C15\u0C47\u0C02\u0C1F\u0C3F",
+    "sangatulu": "\u0C38\u0C02\u0C17\u0C24\u0C41\u0C32\u0C41",
+    "sangathulu": "\u0C38\u0C02\u0C17\u0C24\u0C41\u0C32\u0C41",
+    "sangathlu": "\u0C38\u0C02\u0C17\u0C24\u0C41\u0C32\u0C41",
+
     # People and pronouns
     "nenu": "నేను",
     "meeru": "మీరు",
@@ -718,6 +764,41 @@ def valid_alias(alias: str) -> bool:
     )
 
 
+def alias_variants(alias: str) -> set[str]:
+    base = alias.lower()
+    out = {base}
+    folded = (
+        base.replace("aa", "a")
+        .replace("ee", "i")
+        .replace("ii", "i")
+        .replace("oo", "u")
+        .replace("uu", "u")
+        .replace("ou", "u")
+    )
+    out.add(folded)
+    if base.startswith("vu"):
+        out.add("u" + base[2:])
+    if folded.startswith("vu"):
+        out.add("u" + folded[2:])
+    if base.startswith("vo"):
+        out.add("o" + base[2:])
+    out.add(base.replace("iy", "i"))
+    out.add(folded.replace("iy", "i"))
+    if base.endswith("te") and len(base) > 2:
+        out.add(base[:-2] + "the")
+    if base.endswith("the") and len(base) > 3:
+        out.add(base[:-3] + "te")
+    if base.endswith("ti") and len(base) > 2:
+        out.add(base[:-2] + "di")
+    if base.endswith("di") and len(base) > 2:
+        out.add(base[:-2] + "ti")
+    if "nn" in base:
+        out.add(base.replace("nn", "n"))
+    if "ll" in base:
+        out.add(base.replace("ll", "l"))
+    return {v for v in out if valid_alias(v)}
+
+
 def build_aliases(dictionary: dict[str, int], roman_frequencies: dict[str, int]) -> dict[str, str]:
     aliases: dict[str, str] = {}
     for alias, word in CURATED_ALIASES.items():
@@ -732,9 +813,11 @@ def build_aliases(dictionary: dict[str, int], roman_frequencies: dict[str, int])
             telugu_to_roman(word, anusvara_n=True),
             telugu_to_roman(word, doubled=True, anusvara_n=True),
         }
-        for alias in sorted(variants, key=lambda item: (len(item), item)):
-            if valid_alias(alias):
-                aliases.setdefault(alias, word)
+        expanded: set[str] = set()
+        for alias in variants:
+            expanded.update(alias_variants(alias))
+        for alias in sorted(expanded, key=lambda item: (len(item), item)):
+            aliases.setdefault(alias, word)
 
     # Reconcile real romanized spellings from the companion corpus. These catch
     # natural spellings that strict transliteration of the Telugu form misses.
@@ -744,12 +827,15 @@ def build_aliases(dictionary: dict[str, int], roman_frequencies: dict[str, int])
         for variant in range(4):
             word = roman_to_telugu(alias, variant)
             if word in dictionary:
-                aliases[alias] = word
+                for key in alias_variants(alias):
+                    aliases.setdefault(key, word)
                 break
 
     # Natural spellings and curated aliases always win over generated variants.
     for alias, word in {**CURATED_ALIASES, **NATURAL_ALIASES}.items():
         if word in dictionary:
+            for key in alias_variants(alias):
+                aliases[key] = word
             aliases[alias] = word
     return aliases
 
