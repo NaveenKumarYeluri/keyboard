@@ -423,6 +423,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (isLatinInput) {
             candidates.getOrPut(composingWord) { if (typedWordIsKnown) 0.98 else 0.96 }
         }
+        // Telugu phonetic: allow intentionally typing an English/mixed term as raw Latin.
+        // Show it as a manual candidate (not auto-commit) when the buffer is unknown.
+        if (locale.language == "te" && isLatinInput && composingWord.length >= 3 && !typedWordIsKnown) {
+            candidates.getOrPut(composingWord) { 0.94 }
+        }
 
         candidates.entries
             .sortedByDescending { it.value }
