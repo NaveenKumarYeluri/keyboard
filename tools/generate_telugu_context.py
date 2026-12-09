@@ -812,6 +812,15 @@ def alias_variants(alias: str) -> set[str]:
         out.add(base.replace("nn", "n"))
     if "ll" in base:
         out.add(base.replace("ll", "l"))
+    # Common Telugu progressive verb spellings: tunnaru/tunnanu/thunnaru...
+    for src, dsts in (
+        ("thunn", ["tunn", "dunn"]),
+        ("tunn", ["thunn", "dunn"]),
+        ("dunn", ["tunn"]),
+    ):
+        if src in base:
+            for dst in dsts:
+                out.add(base.replace(src, dst))
     return {v for v in out if valid_alias(v)}
 
 

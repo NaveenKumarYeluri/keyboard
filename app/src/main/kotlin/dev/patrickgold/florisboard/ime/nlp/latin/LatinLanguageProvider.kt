@@ -217,6 +217,10 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (base.endsWith("te") && base.length > 2) add(base.dropLast(2) + "the")
         if (base.endsWith("ti") && base.length > 2) add(base.dropLast(2) + "di")
         if (base.endsWith("di") && base.length > 2) add(base.dropLast(2) + "ti")
+        // Common progressive-verb spelling variants.
+        if ("thunn" in base) add(base.replace("thunn", "tunn"))
+        if ("dunn" in base) add(base.replace("dunn", "tunn"))
+        if ("tunn" in base) { add(base.replace("tunn", "thunn")); add(base.replace("tunn", "dunn")) }
         return out.toList()
     }
 
