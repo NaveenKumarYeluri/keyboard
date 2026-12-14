@@ -41,7 +41,7 @@ import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -175,7 +175,7 @@ fun staticIcon3(value: K3Descriptor, context: Context): ImageVector? {
         ImeIcons.ToggleResizeMode -> context.vectorResource(R.drawable.ic_resize)
         ImeIcons.Undo -> Icons.AutoMirrored.Filled.Undo
         ImeIcons.Voice -> Icons.Default.KeyboardVoice
-        ImeIcons.AddToDictionary -> Icons.Default.LibraryAdd
+        ImeIcons.AddToDictionary -> Icons.Default.Add
         else -> null
     }
 }
