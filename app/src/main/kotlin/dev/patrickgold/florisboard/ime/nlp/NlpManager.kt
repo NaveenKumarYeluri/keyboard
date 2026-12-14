@@ -412,36 +412,74 @@ class NlpManager(context: Context) {
             isPrivateSession: Boolean,
         ): List<SuggestionCandidate> {
             // Check if enabled
-            if (!prefs.clipboard.suggestionEnabled.get()) return emptyList()
+            if (!prefs.clipboard.suggestionEnabled.get() || isPrivateSession) return emptyList()
 
-            val text = buildString {
+            val now = System.currentTimeMillis()
+            val timeoutMs = prefs.clipboard.suggestionTimeout.get() * 1000L
+            val fullText = buildString {
                 // TODO hack
                 append(content.surroundingText.textBefore)
                 append(content.surroundingText.textSelected)
                 append(content.surroundingText.textAfter)
             }
-            val currentItem = validateClipboardItem(clipboardManager.primaryClip, lastClipboardItemId, text)
+            val typingToken = currentTypingToken(content)
+
+            // While typing (e.g. an email/phone prefix), suggest matching personal data from recent
+            // clipboard items. This stays fully local and never uses network/contacts.
+            if (typingToken.length >= 2) {
+                val matches = linkedSetOf<String>()
+                val query = typingToken.lowercase()
+                fun addMatchesFrom(item: ClipboardItem) {
+                    if (item.type != ItemType.TEXT || item.isSensitive) return
+                    if ((now - item.creationTimestampMs) >= timeoutMs) return
+                    val text = item.stringRepresentation()
+                    if (text.isBlank()) return
+                    for (value in extractPersonalData(text)) {
+                        val candidate = value.trim()
+                        if (candidate.length < 2) continue
+                        val lower = candidate.lowercase()
+                        if (lower.startsWith(query) && lower != query) {
+                            matches.add(candidate)
+                        }
+                    }
+                }
+                clipboardManager.primaryClip?.let { addMatchesFrom(it) }
+                for (item in clipboardManager.currentHistory.all) {
+                    addMatchesFrom(item)
+                    if (matches.size >= maxCandidateCount) break
+                }
+                if (matches.isNotEmpty()) {
+                    return matches.take(maxCandidateCount).map { value ->
+                        ClipboardSuggestionCandidate(
+                            clipboardItem = ClipboardItem.text(value),
+                            sourceProvider = this@ClipboardSuggestionProvider,
+                            context = context,
+                        )
+                    }
+                }
+            }
+
+            val currentItem = validateClipboardItem(clipboardManager.primaryClip, lastClipboardItemId, fullText)
                 ?: return emptyList()
 
             return buildList {
-                val now = System.currentTimeMillis()
-                if ((now - currentItem.creationTimestampMs) < prefs.clipboard.suggestionTimeout.get() * 1000) {
+                if ((now - currentItem.creationTimestampMs) < timeoutMs) {
                     add(ClipboardSuggestionCandidate(currentItem, sourceProvider = this@ClipboardSuggestionProvider, context = context))
                     if (currentItem.isSensitive) {
                         return@buildList
                     }
                     if (currentItem.type == ItemType.TEXT) {
-                        val text = currentItem.stringRepresentation()
+                        val itemText = currentItem.stringRepresentation()
                         val matches = buildList {
-                            addAll(NetworkUtils.getEmailAddresses(text))
-                            addAll(NetworkUtils.getUrls(text))
-                            addAll(NetworkUtils.getPhoneNumbers(text))
+                            addAll(NetworkUtils.getEmailAddresses(itemText))
+                            addAll(NetworkUtils.getUrls(itemText))
+                            addAll(NetworkUtils.getPhoneNumbers(itemText))
                         }
                         matches.forEachIndexed { i, match ->
                             val isUniqueMatch = matches.subList(0, i).all { prevMatch ->
                                 prevMatch.value != match.value && prevMatch.range.intersect(match.range).isEmpty()
                             }
-                            if (match.value != text && isUniqueMatch) {
+                            if (match.value != itemText && isUniqueMatch) {
                                 add(ClipboardSuggestionCandidate(
                                     clipboardItem = currentItem.copy(
                                         // TODO: adjust regex of phone number so we don't need to manually strip the
@@ -490,6 +528,31 @@ class NlpManager(context: Context) {
 
         override suspend fun destroy() {
             // Do nothing
+        }
+
+        private fun currentTypingToken(content: K3Content): String {
+            val composing = content.compositionText?.toString().orEmpty()
+            if (composing.isNotEmpty()) return composing
+            val before = content.surroundingText.textBefore.toString()
+            return before.takeLastWhile { ch ->
+                ch.isLetterOrDigit() || ch == '@' || ch == '.' || ch == '_' || ch == '-' || ch == '+' ||
+                    ch == '\'' || ch == '(' || ch == ')' || ch == ' '
+            }.trimStart()
+        }
+
+        private fun extractPersonalData(text: String): List<String> {
+            val out = linkedSetOf<String>()
+            out.addAll(NetworkUtils.getEmailAddresses(text).map { it.value.trim() })
+            out.addAll(NetworkUtils.getPhoneNumbers(text).map { match ->
+                match.value.trim().let { v ->
+                    if (v.startsWith("(") && v.endsWith(")")) v.substring(1, v.length - 1) else v
+                }
+            })
+            out.addAll(NetworkUtils.getUrls(text).map { it.value.trim() })
+            // Raw email-like / phone-like tokens that regex may miss in partial user-saved text.
+            val tokenRegex = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|\+?[0-9][0-9().\-\s]{6,}[0-9]""")
+            tokenRegex.findAll(text).forEach { out.add(it.value.trim()) }
+            return out.filter { it.isNotBlank() }
         }
 
         private fun validateClipboardItem(currentItem: ClipboardItem?, lastItemId: Long, contentText: String) =
