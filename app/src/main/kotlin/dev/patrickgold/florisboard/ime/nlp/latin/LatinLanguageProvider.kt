@@ -30,6 +30,7 @@ import dev.patrickgold.florisboard.lib.devtools.flogDebug
 import dev.patrickgold.florisboard.lib.lowercase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -51,6 +52,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // Default user ID used for all subtypes, unless otherwise specified.
         // See `ime/core/Subtype.kt` Line 210 and 211 for the default usage
         const val ProviderId = "org.florisboard.nlp.providers.latin"
+        private const val INDIA_PLACES_ASSET = "ime/dict/en_in_places.json"
 
         private const val LONG_WORD_THRESHOLD = 5
         private const val MAX_EDIT_DISTANCE_SHORT = 1
@@ -117,6 +119,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     // Romanized aliases for the Telugu phonetic layout: raw Latin word -> canonical Telugu word.
     private val aliasDictionaries = ConcurrentHashMap<String, AliasIndex>()
     private val aliasDataSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val placeNames by lazy { loadIndiaPlaceNames() }
 
     override val providerId = ProviderId
 
@@ -245,6 +248,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val language = subtype.primaryLocale.language
         getDictionary(language)
         getAliasIndex(language)
+        placeNames
         Unit
     }
 
@@ -305,9 +309,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             return@withContext emptyList()
         }
 
+        val placeSuggestions = suggestIndiaPlaces(composingWord, maxCandidateCount)
+
         val dictionary = getDictionary(locale.language)
         if (dictionary.words.isEmpty()) {
-            return@withContext emptyList()
+            return@withContext placeSuggestions
         }
 
         val typedWordIsKnown = isKnownWord(composingWord, locale)
@@ -433,32 +439,44 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             candidates.getOrPut(composingWord) { 0.94 }
         }
 
-        candidates.entries
-            .sortedByDescending { it.value }
-            .take(maxCandidateCount)
-            .map { (word, confidence) ->
-                val displayText = if (locale.language == "en" && composingWord == "i" && word == "i") {
-                    "I"
-                } else {
-                    adaptCase(word, rawCompositionText)
-                }
-                WordSuggestionCandidate(
-                    text = displayText,
-                    confidence = confidence,
-                    // Only high-confidence one-edit corrections may be applied silently, and only
-                    // when the auto-correct preference is enabled at the commit site.
-                    isEligibleForAutoCommit = word in autoCommitCorrections,
-                    autocorrectInput = when {
-                        word in autoCommitCorrections || word in aliasInputWords -> composingWord
-                        // Learned phonetic words may come back through the user dictionary instead
-                        // of the bundled alias table; keep their raw input for future learning.
-                        locale.language == "te" && isLatinInput && word.any { it.code > 127 } -> composingWord
-                        else -> null
-                    },
-                    // We set ourselves as the source provider so we can get notify events for our candidate
-                    sourceProvider = this@LatinLanguageProvider,
-                )
+        buildList {
+            val seen = mutableSetOf<String>()
+            for (place in placeSuggestions) {
+                val key = place.text.toString().lowercase(locale)
+                if (seen.add(key)) add(place)
             }
+            val ranked = candidates.entries
+                .sortedByDescending { it.value }
+                .map { (word, confidence) ->
+                    val displayText = if (locale.language == "en" && composingWord == "i" && word == "i") {
+                        "I"
+                    } else {
+                        adaptCase(word, rawCompositionText)
+                    }
+                    WordSuggestionCandidate(
+                        text = displayText,
+                        confidence = confidence,
+                        // Only high-confidence one-edit corrections may be applied silently, and only
+                        // when the auto-correct preference is enabled at the commit site.
+                        isEligibleForAutoCommit = word in autoCommitCorrections,
+                        autocorrectInput = when {
+                            word in autoCommitCorrections || word in aliasInputWords -> composingWord
+                            // Learned phonetic words may come back through the user dictionary instead
+                            // of the bundled alias table; keep their raw input for future learning.
+                            locale.language == "te" && isLatinInput && word.any { it.code > 127 } -> composingWord
+                            else -> null
+                        },
+                        // We set ourselves as the source provider so we can get notify events for our candidate
+                        sourceProvider = this@LatinLanguageProvider,
+                    )
+                }
+            for (candidate in ranked) {
+                if (seen.add(candidate.text.toString().lowercase(locale))) {
+                    add(candidate)
+                }
+                if (size >= maxCandidateCount) break
+            }
+        }
     }
 
     override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {
@@ -696,6 +714,44 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     private fun prefixProximity(lengthDelta: Int): Double {
         if (lengthDelta <= 0) return 1.0
         return 1.0 / (1.0 + 0.05 * lengthDelta * lengthDelta)
+    }
+
+    private fun loadIndiaPlaceNames(): List<String> {
+        return runCatching {
+            val raw = appContext.assets.readText(INDIA_PLACES_ASSET)
+            Json.decodeFromString(ListSerializer(String.serializer()), raw)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun suggestIndiaPlaces(query: String, maxCount: Int): List<SuggestionCandidate> {
+        val q = query.trim().lowercase()
+        if (q.length < 2 || placeNames.isEmpty()) return emptyList()
+        val limit = maxCount.coerceAtMost(8)
+        val starts = ArrayList<String>(limit)
+        val contains = ArrayList<String>(limit)
+        for (name in placeNames) {
+            val lower = name.lowercase()
+            when {
+                lower == q -> starts.add(0, name)
+                lower.startsWith(q) -> if (starts.size < limit) starts.add(name)
+                q.length >= 3 && lower.contains(" $q") -> if (contains.size < limit) contains.add(name)
+            }
+            if (starts.size >= limit) break
+        }
+        val out = linkedSetOf<String>()
+        out.addAll(starts)
+        if (out.size < limit) out.addAll(contains)
+        return out.take(limit).mapIndexed { index, name ->
+            WordSuggestionCandidate(
+                text = name,
+                confidence = (0.99 - index * 0.01).coerceAtLeast(0.90),
+                isEligibleForAutoCommit = false,
+                sourceProvider = this,
+            )
+        }
     }
 
     /**
