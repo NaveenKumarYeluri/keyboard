@@ -484,6 +484,8 @@ class SystemUserDictionaryDatabase(context: Context) : UserDictionaryDatabase {
 }
 
 object UserDictionaryValidation {
+    // Personal dictionary entries are local-only. Allow letters, numbers, symbols, emoji, etc.
+    // Disallow whitespace and delimiters that break import/export formats.
     val WordRegex = """^[^\s;,]+${'$'}""".toRegex()
 
     val Word = ValidationRule<String> {
@@ -492,8 +494,9 @@ object UserDictionaryValidation {
         validator { input ->
             val str = input.trim()
             when {
-                input.isBlank() -> resultInvalid(error = R.string.settings__udm__dialog__word_error_empty)
-                !str.matches(WordRegex) -> resultInvalid(error = R.string.settings__udm__dialog__word_error_invalid, "regex" to WordRegex)
+                str.isEmpty() -> resultInvalid(error = R.string.settings__udm__dialog__word_error_empty)
+                str.any { it.isWhitespace() || it == ';' || it == ',' } ->
+                    resultInvalid(error = R.string.settings__udm__dialog__word_error_invalid, "regex" to WordRegex)
                 else -> resultValid()
             }
         }
@@ -519,8 +522,9 @@ object UserDictionaryValidation {
         validator { input ->
             val str = input.trim()
             when {
-                input.isBlank() -> resultValid() // Is optional
-                !str.matches(WordRegex) -> resultInvalid(error = R.string.settings__udm__dialog__shortcut_error_invalid, "regex" to WordRegex)
+                str.isEmpty() -> resultValid() // Is optional
+                str.any { it.isWhitespace() || it == ';' || it == ',' } ->
+                    resultInvalid(error = R.string.settings__udm__dialog__shortcut_error_invalid, "regex" to WordRegex)
                 else -> resultValid()
             }
         }
@@ -543,11 +547,11 @@ object UserDictionaryValidation {
 object UserDictionaryBackup {
     fun sanitize(entry: UserDictionaryBackupEntry): UserDictionaryEntry? {
         val word = entry.word.trim()
-        if (word.isBlank() || !word.matches(UserDictionaryValidation.WordRegex)) return null
+        if (word.isEmpty() || word.any { it.isWhitespace() || it == ';' || it == ',' }) return null
         if (entry.freq !in FREQUENCY_MIN..FREQUENCY_MAX) return null
 
-        val shortcut = entry.shortcut?.trim()?.takeIf { it.isNotBlank() }
-        if (shortcut != null && !shortcut.matches(UserDictionaryValidation.WordRegex)) return null
+        val shortcut = entry.shortcut?.trim()?.takeIf { it.isNotEmpty() }
+        if (shortcut != null && shortcut.any { it.isWhitespace() || it == ';' || it == ',' }) return null
 
         val locale = entry.locale?.trim()?.takeIf { it.isNotBlank() }?.let { tag ->
             when {

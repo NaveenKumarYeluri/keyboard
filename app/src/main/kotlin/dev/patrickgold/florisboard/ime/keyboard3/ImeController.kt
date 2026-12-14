@@ -20,15 +20,19 @@ import android.icu.text.BreakIterator
 import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
+import android.widget.Toast
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.patrickgold.florisboard.FlorisApplication
 import dev.patrickgold.florisboard.FlorisImeService
+import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.appContext
 import dev.patrickgold.florisboard.ime.ImeUiMode
 import dev.patrickgold.florisboard.ime.clipboard.ClipboardManager
 import dev.patrickgold.florisboard.ime.clipboard.provider.ClipboardItem
 import dev.patrickgold.florisboard.ime.clipboard.provider.ItemType
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.ImeOptions
 import dev.patrickgold.florisboard.ime.editor.InputAttributes
@@ -1231,6 +1235,7 @@ class ImeController(
                 ImeActions.CompactLayoutToLeft -> windowController?.actions?.compactLayoutToLeft()
                 ImeActions.CompactLayoutToRight -> windowController?.actions?.compactLayoutToRight()
                 ImeActions.ExternalVoiceInput -> FlorisImeService.switchToVoiceInputMethod()
+                ImeActions.AddToDictionary -> addCurrentWordToDictionary()
                 else -> super.emitDescriptor(descriptor)
             }
             reevaluateInputShiftState()
@@ -1390,6 +1395,47 @@ class ImeController(
                     state = state.copy(
                         flags = state.flags.withImeUiMode(ImeUiMode.TEXT)
                     )
+                }
+            }
+        }
+
+        private fun addCurrentWordToDictionary() {
+            val selected = state.editor.getSelectedText().trim()
+            val before = state.content.surroundingText.textBefore.toString()
+            val after = state.content.surroundingText.textAfter.toString()
+            val token = when {
+                selected.isNotEmpty() -> selected
+                phoneticLatin.isNotBlank() -> {
+                    if (isTeluguPhonetic) {
+                        TeluguPhoneticTransliterator.transliterate(phoneticLatin).ifBlank { phoneticLatin }
+                    } else {
+                        phoneticLatin
+                    }
+                }
+                else -> {
+                    val left = before.takeLastWhile { !it.isWhitespace() }
+                    val right = after.takeWhile { !it.isWhitespace() }
+                    (left + right).trim()
+                }
+            }.trim().trim(',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '[', ']', '{', '}')
+            if (token.isEmpty() || token.any { it.isWhitespace() }) {
+                Toast.makeText(appContext, appContext.getString(R.string.quick_action__add_to_dictionary__empty), Toast.LENGTH_SHORT).show()
+                return
+            }
+            val locale = FlorisApplication.getHack().subtypeManager.value.activeSubtype.primaryLocale
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { DictionaryManager.default().addWord(token, locale) }.getOrDefault(false)
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        appContext,
+                        appContext.getString(
+                            if (ok) R.string.quick_action__add_to_dictionary__added
+                            else R.string.quick_action__add_to_dictionary__exists
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             }
         }

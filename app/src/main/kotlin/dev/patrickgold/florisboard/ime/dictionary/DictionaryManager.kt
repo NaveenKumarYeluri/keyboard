@@ -121,15 +121,8 @@ class DictionaryManager private constructor(context: Context) {
     @Synchronized
     fun learnWord(word: String, locale: FlorisLocale, shortcut: String? = null): Boolean {
         val dao = florisUserDictionaryDao() ?: return false
-        val normalizedWord = word.trim()
-        if (normalizedWord.length < 2 || normalizedWord.any { it.isWhitespace() } ||
-            !normalizedWord.any { it.isLetter() }
-        ) {
-            return false
-        }
-        val normalizedShortcut = shortcut?.trim()?.lowercase()?.takeIf {
-            it.length >= 2 && it.none { char -> char.isWhitespace() || char == ';' || char == ',' }
-        }
+        val normalizedWord = normalizeUserWord(word) ?: return false
+        val normalizedShortcut = normalizeShortcut(shortcut)
         val existingEntries = dao.queryExact(normalizedWord, locale)
 
         if (normalizedShortcut != null) {
@@ -182,6 +175,28 @@ class DictionaryManager private constructor(context: Context) {
                 true
             }
         }
+    }
+
+    /**
+     * Adds a user-selected word/token to the personal dictionary (local only).
+     * Accepts letters, numbers, symbols, emoji, etc., as long as it has no whitespace/delimiters.
+     */
+    @Synchronized
+    fun addWord(word: String, locale: FlorisLocale, shortcut: String? = null): Boolean {
+        return learnWord(word, locale, shortcut)
+    }
+
+    private fun normalizeUserWord(word: String): String? {
+        val normalized = word.trim()
+        if (normalized.isEmpty()) return null
+        if (normalized.any { it.isWhitespace() || it == ';' || it == ',' }) return null
+        return normalized
+    }
+
+    private fun normalizeShortcut(shortcut: String?): String? {
+        val normalized = shortcut?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        if (normalized.any { it.isWhitespace() || it == ';' || it == ',' }) return null
+        return normalized
     }
 
     @Synchronized

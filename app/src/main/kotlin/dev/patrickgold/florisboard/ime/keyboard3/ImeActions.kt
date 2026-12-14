@@ -70,6 +70,8 @@ object ImeActions {
     val ToggleAutocorrect = flAction("toggle_autocorrect")
     val TogglePersonalizedLearning = flAction("toggle_personalized_learning")
 
+    val AddToDictionary = flAction("add_to_dictionary")
+
     val ExternalVoiceInput = flAction("external_voice_input")
 
     val NoopDragMarker = flAction("noop_drag_marker")
@@ -103,6 +105,7 @@ object ImeActions {
         ClipboardClearFullHistory,
         ClipboardClearPrimaryClip,
         SelectAll,
+        AddToDictionary,
         ToggleFloatingWindow,
         ToggleCompactLayout,
         CompactLayoutToLeft,
