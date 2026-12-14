@@ -26,7 +26,6 @@ import dev.patrickgold.florisboard.FlorisApplication
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
-import dev.patrickgold.florisboard.appContext
 import dev.patrickgold.florisboard.ime.ImeUiMode
 import dev.patrickgold.florisboard.ime.clipboard.ClipboardManager
 import dev.patrickgold.florisboard.ime.clipboard.provider.ClipboardItem
@@ -1418,8 +1417,9 @@ class ImeController(
                     (left + right).trim()
                 }
             }.trim().trim(',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '[', ']', '{', '}')
+            val ctx = FlorisApplication.getHack()
             if (token.isEmpty() || token.any { it.isWhitespace() }) {
-                Toast.makeText(appContext, appContext.getString(R.string.quick_action__add_to_dictionary__empty), Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, ctx.getString(R.string.quick_action__add_to_dictionary__empty), Toast.LENGTH_SHORT).show()
                 return
             }
             val locale = FlorisApplication.getHack().subtypeManager.value.activeSubtype.primaryLocale
@@ -1429,8 +1429,8 @@ class ImeController(
                 }
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
-                        appContext,
-                        appContext.getString(
+                        ctx,
+                        ctx.getString(
                             if (ok) R.string.quick_action__add_to_dictionary__added
                             else R.string.quick_action__add_to_dictionary__exists
                         ),
