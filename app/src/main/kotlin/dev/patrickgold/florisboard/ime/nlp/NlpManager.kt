@@ -16,8 +16,11 @@
 
 package dev.patrickgold.florisboard.ime.nlp
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.provider.ContactsContract
 import android.util.LruCache
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.clipboardManager
@@ -411,8 +414,9 @@ class NlpManager(context: Context) {
             allowPossiblyOffensive: Boolean,
             isPrivateSession: Boolean,
         ): List<SuggestionCandidate> {
-            // Check if enabled
-            if (!prefs.clipboard.suggestionEnabled.get() || isPrivateSession) return emptyList()
+            val clipboardEnabled = prefs.clipboard.suggestionEnabled.get()
+            val contactsEnabled = canReadContacts()
+            if (isPrivateSession || (!clipboardEnabled && !contactsEnabled)) return emptyList()
 
             val now = System.currentTimeMillis()
             val timeoutMs = prefs.clipboard.suggestionTimeout.get() * 1000L
@@ -423,30 +427,44 @@ class NlpManager(context: Context) {
                 append(content.surroundingText.textAfter)
             }
             val typingToken = currentTypingToken(content)
+            val nameQuery = currentNameQuery(content)
 
-            // While typing (e.g. an email/phone prefix), suggest matching personal data from recent
-            // clipboard items. This stays fully local and never uses network/contacts.
-            if (typingToken.length >= 2) {
+            // While typing (e.g. an email/phone/name prefix), suggest matching personal data from recent
+            // clipboard items and (optionally) on-device contacts. Fully local; no network.
+            if (typingToken.length >= 2 || nameQuery.length >= 2) {
                 val matches = linkedSetOf<String>()
                 val query = typingToken.lowercase()
-                fun addMatchesFrom(item: ClipboardItem) {
-                    if (item.type != ItemType.TEXT || item.isSensitive) return
-                    if ((now - item.creationTimestampMs) >= timeoutMs) return
-                    val text = item.stringRepresentation()
-                    if (text.isBlank()) return
-                    for (value in extractPersonalData(text)) {
-                        val candidate = value.trim()
-                        if (candidate.length < 2) continue
-                        val lower = candidate.lowercase()
-                        if (lower.startsWith(query) && lower != query) {
-                            matches.add(candidate)
+                if (clipboardEnabled) {
+                    fun addMatchesFrom(item: ClipboardItem) {
+                        if (item.type != ItemType.TEXT || item.isSensitive) return
+                        if ((now - item.creationTimestampMs) >= timeoutMs) return
+                        val text = item.stringRepresentation()
+                        if (text.isBlank()) return
+                        for (value in extractPersonalData(text)) {
+                            val candidate = value.trim()
+                            if (candidate.length < 2) continue
+                            val lower = candidate.lowercase()
+                            if (query.length >= 2 && lower.startsWith(query) && lower != query) {
+                                matches.add(candidate)
+                            }
                         }
                     }
+                    clipboardManager.primaryClip?.let { addMatchesFrom(it) }
+                    for (item in clipboardManager.currentHistory.all) {
+                        addMatchesFrom(item)
+                        if (matches.size >= maxCandidateCount) break
+                    }
                 }
-                clipboardManager.primaryClip?.let { addMatchesFrom(it) }
-                for (item in clipboardManager.currentHistory.all) {
-                    addMatchesFrom(item)
-                    if (matches.size >= maxCandidateCount) break
+                if (matches.size < maxCandidateCount && contactsEnabled) {
+                    val contactQuery = when {
+                        typingToken.length >= 2 -> typingToken
+                        else -> nameQuery
+                    }
+                    for (value in contactSuggestions(contactQuery, maxCandidateCount - matches.size)) {
+                        val v = value.trim()
+                        if (v.isEmpty()) continue
+                        if (matches.add(v) && matches.size >= maxCandidateCount) break
+                    }
                 }
                 if (matches.isNotEmpty()) {
                     return matches.take(maxCandidateCount).map { value ->
@@ -459,6 +477,7 @@ class NlpManager(context: Context) {
                 }
             }
 
+            if (!clipboardEnabled) return emptyList()
             val currentItem = validateClipboardItem(clipboardManager.primaryClip, lastClipboardItemId, fullText)
                 ?: return emptyList()
 
@@ -536,8 +555,70 @@ class NlpManager(context: Context) {
             val before = content.surroundingText.textBefore.toString()
             return before.takeLastWhile { ch ->
                 ch.isLetterOrDigit() || ch == '@' || ch == '.' || ch == '_' || ch == '-' || ch == '+' ||
-                    ch == '\'' || ch == '(' || ch == ')' || ch == ' '
+                    ch == '\'' || ch == '(' || ch == ')'
             }.trimStart()
+        }
+
+        private fun currentNameQuery(content: K3Content): String {
+            val composing = content.compositionText?.toString().orEmpty()
+            val raw = if (composing.isNotEmpty()) composing else content.surroundingText.textBefore.toString()
+            return raw.takeLastWhile { ch -> ch.isLetter() || ch == ' ' || ch == '\'' || ch == '.' }
+                .trim()
+                .takeLast(40)
+        }
+
+        private fun canReadContacts(): Boolean {
+            if (!prefs.spelling.useContacts.get()) return false
+            return context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        }
+
+        private fun contactSuggestions(query: String, maxCount: Int): List<String> {
+            if (query.length < 2 || !canReadContacts()) return emptyList()
+            val out = linkedSetOf<String>()
+            val limit = maxCount.coerceAtMost(8)
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY,
+                ContactsContract.CommonDataKinds.Contactables.DATA,
+                ContactsContract.CommonDataKinds.Contactables.MIMETYPE,
+            )
+            val safeQuery = query.replace("%", "").replace("_", "")
+            val selection = "${ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY} LIKE ? OR ${ContactsContract.CommonDataKinds.Contactables.DATA} LIKE ?"
+            val args = arrayOf("$safeQuery%", "$safeQuery%")
+            val sort = "${ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY} COLLATE NOCASE ASC"
+            runCatching {
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Contactables.CONTENT_URI,
+                    projection,
+                    selection,
+                    args,
+                    sort,
+                )?.use { cursor ->
+                    val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY)
+                    val dataIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Contactables.DATA)
+                    val mimeIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Contactables.MIMETYPE)
+                    while (cursor.moveToNext() && out.size < limit) {
+                        val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
+                        val name = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim().orEmpty() else ""
+                        val data = if (dataIdx >= 0) cursor.getString(dataIdx)?.trim().orEmpty() else ""
+                        val candidate = when (mime) {
+                            ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE -> data
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> data
+                            else -> name.ifBlank { data }
+                        }.trim()
+                        if (candidate.length < 2) continue
+                        val lower = candidate.lowercase()
+                        val q = query.lowercase()
+                        if (lower.startsWith(q) && lower != q) {
+                            out.add(candidate)
+                        } else if (name.lowercase().startsWith(q) && mime == ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE && data.isNotBlank()) {
+                            out.add(data)
+                        } else if (name.lowercase().startsWith(q) && mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE && data.isNotBlank()) {
+                            out.add(data)
+                        }
+                    }
+                }
+            }
+            return out.toList()
         }
 
         private fun extractPersonalData(text: String): List<String> {

@@ -129,7 +129,7 @@ fun TypingScreen() {
             }
 
             SegmentedListColumn(title = stringRes(R.string.pref__spelling__title)) {
-                val count = 2
+                val count = 3
                 val florisSpellCheckerEnabled = remember { mutableStateOf(false) }
                 SpellCheckerServiceSelector(florisSpellCheckerEnabled)
                 ListPreference(
@@ -139,6 +139,12 @@ fun TypingScreen() {
                     title = stringRes(R.string.pref__spelling__language_mode__label),
                     entries = enumDisplayEntriesOf(SpellingLanguageMode::class),
                     enabledIf = { florisSpellCheckerEnabled.value },
+                )
+                SwitchPreference(
+                    prefs.spelling.useContacts,
+                    shapes = ListItemDefaults.segmentedShapes(2, count),
+                    title = stringRes(R.string.pref__spelling__use_contacts__label),
+                    summary = stringRes(R.string.pref__spelling__use_contacts__summary),
                 )
             }
         }
