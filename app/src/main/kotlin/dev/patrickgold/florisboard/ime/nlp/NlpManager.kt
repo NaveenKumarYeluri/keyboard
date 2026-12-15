@@ -415,7 +415,9 @@ class NlpManager(context: Context) {
             isPrivateSession: Boolean,
         ): List<SuggestionCandidate> {
             val clipboardEnabled = prefs.clipboard.suggestionEnabled.get()
-            val contactsEnabled = canReadContacts()
+            val personalDataEnabled = prefs.suggestion.allowPersonalDataSuggestions.get()
+            val contactsEnabled = personalDataEnabled && canReadContacts()
+            val personalDataTypingEnabled = personalDataEnabled && clipboardEnabled
             if (isPrivateSession || (!clipboardEnabled && !contactsEnabled)) return emptyList()
 
             val now = System.currentTimeMillis()
@@ -431,10 +433,10 @@ class NlpManager(context: Context) {
 
             // While typing (e.g. an email/phone/name prefix), suggest matching personal data from recent
             // clipboard items and (optionally) on-device contacts. Fully local; no network.
-            if (typingToken.length >= 2 || nameQuery.length >= 2) {
+            if ((personalDataTypingEnabled || contactsEnabled) && (typingToken.length >= 2 || nameQuery.length >= 2)) {
                 val matches = linkedSetOf<String>()
                 val query = typingToken.lowercase()
-                if (clipboardEnabled) {
+                if (personalDataTypingEnabled) {
                     fun addMatchesFrom(item: ClipboardItem) {
                         if (item.type != ItemType.TEXT || item.isSensitive) return
                         if ((now - item.creationTimestampMs) >= timeoutMs) return
@@ -484,7 +486,7 @@ class NlpManager(context: Context) {
             return buildList {
                 if ((now - currentItem.creationTimestampMs) < timeoutMs) {
                     add(ClipboardSuggestionCandidate(currentItem, sourceProvider = this@ClipboardSuggestionProvider, context = context))
-                    if (currentItem.isSensitive) {
+                    if (currentItem.isSensitive || !personalDataEnabled) {
                         return@buildList
                     }
                     if (currentItem.type == ItemType.TEXT) {

@@ -520,6 +520,8 @@
     <string name="pref__suggestion__block_possibly_offensive__summary" comment="Preference summary">Prevents possibly offensive words from being suggested while you type</string>
     <string name="pref__suggestion__ai_enabled__label" comment="Preference title">AI contextual suggestions</string>
     <string name="pref__suggestion__ai_enabled__summary" comment="Preference summary">Uses a small offline model to reorder suggestions. Typed text never leaves the device.</string>
+    <string name="pref__suggestion__allow_personal_data_suggestions__label" comment="Preference title">Allow personal data suggestions</string>
+    <string name="pref__suggestion__allow_personal_data_suggestions__summary" comment="Preference summary">Suggest emails, phone numbers, URLs, and other personal data from your clipboard and (when enabled) contacts. All processing stays on-device.</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__label" comment="Preference title">System autofill suggestions</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__summary" comment="Preference summary">Show inline suggestions provided by autofill services</string>
     <string name="pref__suggestion__incognito_mode__label" comment="Label of Incognito mode preference in Typing">Incognito mode</string>
@@ -539,7 +541,8 @@
     <string name="pref__spelling__active_spellchecker__summary_other">Another spell checker is active. Tap to switch to Keyboard.</string>
     <string name="pref__spelling__language_mode__label" comment="Label of Language mode pref">Languages</string>
     <string name="pref__spelling__use_contacts__label" comment="Label of Use contact list pref">Use names from contacts</string>
-    <string name="pref__spelling__use_contacts__summary" comment="Summary of Use contact list pref">Look up names from your contact list</string>
+    <string name="pref__spelling__use_contacts__summary" comment="Summary of Use contact list pref">Look up names, emails, and phone numbers from your contact list (on-device only)</string>
+    <string name="pref__spelling__use_contacts__summary_permission" comment="Summary of Use contact list pref when permission is missing">Contacts permission is not granted. Tap to open this app\'s permission settings.</string>
     <string name="pref__spelling__use_udm_entries__label" comment="Label of Use user dictionary entries pref">Use user dictionary entries</string>
     <string name="pref__spelling__use_udm_entries__summary" comment="Summary of Use user dictionary entries pref">Look up entries from the user dictionaries</string>
 

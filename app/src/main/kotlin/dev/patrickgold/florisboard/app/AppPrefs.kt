@@ -664,6 +664,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "suggestion__ai_enabled",
             default = true,
         )
+        val allowPersonalDataSuggestions = boolean(
+            key = "suggestion__allow_personal_data_suggestions",
+            default = false,
+        )
         val incognitoMode = enum(
             key = "suggestion__incognito_mode",
             default = IncognitoMode.DYNAMIC_ON_OFF,

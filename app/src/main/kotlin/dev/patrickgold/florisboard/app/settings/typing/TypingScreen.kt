@@ -16,16 +16,32 @@
 
 package dev.patrickgold.florisboard.app.settings.typing
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.patrickgold.jetpref.datastore.model.collectAsState
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.vectorResource
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.components.ScrollableScreenColumn
@@ -129,8 +145,49 @@ fun TypingScreen() {
             }
 
             SegmentedListColumn(title = stringRes(R.string.pref__spelling__title)) {
-                val count = 3
+                val count = 4
                 val florisSpellCheckerEnabled = remember { mutableStateOf(false) }
+                val context = LocalContext.current
+                val lifecycleOwner = LocalLifecycleOwner.current
+                val allowPersonalData by prefs.suggestion.allowPersonalDataSuggestions.collectAsState()
+                val useContacts by prefs.spelling.useContacts.collectAsState()
+                var contactsPermissionGranted by remember {
+                    mutableStateOf(
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.READ_CONTACTS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    )
+                }
+                DisposableEffect(lifecycleOwner, context) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            contactsPermissionGranted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.READ_CONTACTS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                LaunchedEffect(allowPersonalData, contactsPermissionGranted, useContacts) {
+                    when {
+                        !allowPersonalData && useContacts -> {
+                            prefs.spelling.useContacts.set(false)
+                        }
+                        allowPersonalData && useContacts && !contactsPermissionGranted -> {
+                            // User opted in but permission is missing: send them to this app's
+                            // Android settings page to grant Contacts permission manually.
+                            prefs.spelling.useContacts.set(false)
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
+                }
                 SpellCheckerServiceSelector(florisSpellCheckerEnabled)
                 ListPreference(
                     prefs.spelling.languageMode,
@@ -141,10 +198,23 @@ fun TypingScreen() {
                     enabledIf = { florisSpellCheckerEnabled.value },
                 )
                 SwitchPreference(
-                    prefs.spelling.useContacts,
+                    prefs.suggestion.allowPersonalDataSuggestions,
                     shapes = ListItemDefaults.segmentedShapes(2, count),
+                    icon = Icons.Default.Person,
+                    title = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__label),
+                    summary = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__summary),
+                )
+                SwitchPreference(
+                    prefs.spelling.useContacts,
+                    shapes = ListItemDefaults.segmentedShapes(3, count),
+                    icon = Icons.Default.Contacts,
                     title = stringRes(R.string.pref__spelling__use_contacts__label),
-                    summary = stringRes(R.string.pref__spelling__use_contacts__summary),
+                    summary = if (contactsPermissionGranted) {
+                        stringRes(R.string.pref__spelling__use_contacts__summary)
+                    } else {
+                        stringRes(R.string.pref__spelling__use_contacts__summary_permission)
+                    },
+                    enabledIf = { prefs.suggestion.allowPersonalDataSuggestions isEqualTo true },
                 )
             }
         }
