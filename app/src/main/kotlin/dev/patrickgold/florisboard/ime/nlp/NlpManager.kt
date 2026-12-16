@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2021-2025 The FlorisBoard Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -605,17 +605,26 @@ class NlpManager(context: Context) {
                         val candidate = when (mime) {
                             ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE -> data
                             ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> data
+                            ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE ->
+                                data.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+                            ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE -> data
                             else -> name.ifBlank { data }
                         }.trim()
                         if (candidate.length < 2) continue
                         val lower = candidate.lowercase()
                         val q = query.lowercase()
+                        val nameLower = name.lowercase()
+                        val nameMatches = nameLower.startsWith(q) || nameLower.split(Regex("\\s+")).any { it.startsWith(q) }
                         if (lower.startsWith(q) && lower != q) {
                             out.add(candidate)
-                        } else if (name.lowercase().startsWith(q) && mime == ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE && data.isNotBlank()) {
-                            out.add(data)
-                        } else if (name.lowercase().startsWith(q) && mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE && data.isNotBlank()) {
-                            out.add(data)
+                        } else if (nameMatches && data.isNotBlank() && mime in setOf(
+                                ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                                ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
+                                ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
+                                ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE,
+                            )
+                        ) {
+                            out.add(candidate)
                         }
                     }
                 }
@@ -635,6 +644,9 @@ class NlpManager(context: Context) {
             // Raw email-like / phone-like tokens that regex may miss in partial user-saved text.
             val tokenRegex = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|\+?[0-9][0-9().\-\s]{6,}[0-9]""")
             tokenRegex.findAll(text).forEach { out.add(it.value.trim()) }
+            // Common local handles/IDs (e.g. @name, UPI-like id) - local clipboard only, no network.
+            val handleRegex = Regex("(?<![A-Za-z0-9._%+\\-])@[A-Za-z0-9._]{2,}|[A-Za-z0-9.\\-_]{2,}@[A-Za-z]{2,}")
+            handleRegex.findAll(text).forEach { out.add(it.value.trim()) }
             return out.filter { it.isNotBlank() }
         }
 
@@ -650,3 +662,5 @@ class NlpManager(context: Context) {
             }
     }
 }
+
+

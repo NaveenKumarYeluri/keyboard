@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+﻿<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name">Keyboard</string>
     <string name="spell_checker_service_label">Keyboard spell checker</string>
 
@@ -223,7 +223,7 @@
     <string name="settings__theme_editor__output_placeholder">Output</string>
     <string name="settings__theme_editor__output_recording_help_text">To find the output of a key, use the recorder button in the input field below. Once activated, it will record the next key press and will insert the output into the input field.</string>
     <string name="settings__theme_editor__output_recording_requires_default_ime_floris">{app_name} needs to be the default keyboard to record a key output</string>
-    <string name="settings__theme_editor__output_recording_placeholder">Recording…</string>
+    <string name="settings__theme_editor__output_recording_placeholder">Recordingâ€¦</string>
     <string name="settings__theme_editor__add_property">Add property</string>
     <string name="settings__theme_editor__edit_property">Edit property</string>
     <string name="settings__theme_editor__property_already_exists">A property with this name already exists within the current rule.</string>
@@ -521,7 +521,7 @@
     <string name="pref__suggestion__ai_enabled__label" comment="Preference title">AI contextual suggestions</string>
     <string name="pref__suggestion__ai_enabled__summary" comment="Preference summary">Uses a small offline model to reorder suggestions. Typed text never leaves the device.</string>
     <string name="pref__suggestion__allow_personal_data_suggestions__label" comment="Preference title">Allow personal data suggestions</string>
-    <string name="pref__suggestion__allow_personal_data_suggestions__summary" comment="Preference summary">Suggest emails, phone numbers, URLs, and other personal data from your clipboard and (when enabled) contacts. All processing stays on-device.</string>
+    <string name="pref__suggestion__allow_personal_data_suggestions__summary" comment="Preference summary">Suggest emails, phone numbers, URLs, handles/IDs, and other personal data from your clipboard and (when enabled) contacts. All processing stays on-device.</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__label" comment="Preference title">System autofill suggestions</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__summary" comment="Preference summary">Show inline suggestions provided by autofill services</string>
     <string name="pref__suggestion__incognito_mode__label" comment="Label of Incognito mode preference in Typing">Incognito mode</string>
@@ -541,7 +541,7 @@
     <string name="pref__spelling__active_spellchecker__summary_other">Another spell checker is active. Tap to switch to Keyboard.</string>
     <string name="pref__spelling__language_mode__label" comment="Label of Language mode pref">Languages</string>
     <string name="pref__spelling__use_contacts__label" comment="Label of Use contact list pref">Use names from contacts</string>
-    <string name="pref__spelling__use_contacts__summary" comment="Summary of Use contact list pref">Look up names, emails, and phone numbers from your contact list (on-device only)</string>
+    <string name="pref__spelling__use_contacts__summary" comment="Summary of Use contact list pref">Look up names, emails, phone numbers, addresses, and websites from your contact list (on-device only)</string>
     <string name="pref__spelling__use_contacts__summary_permission" comment="Summary of Use contact list pref when permission is missing">Contacts permission is not granted. Enable the toggle to open this app\'s permission settings.</string>
     <string name="pref__spelling__use_contacts__open_app_settings__label">Open app permission settings</string>
     <string name="pref__spelling__use_contacts__open_app_settings__summary">Grant or revoke Contacts permission for this app in Android settings</string>
@@ -738,9 +738,9 @@
     <string name="crash_dialog__open_issue_tracker" comment="Label of Open issue tracker button in crash dialog">Open issue tracker (github.com)</string>
     <string name="crash_dialog__close" comment="Label of Close button in crash dialog">Close</string>
     <string name="crash_notification_channel__title" comment="Title of crash notification channel">Keyboard error reports</string>
-    <string name="crash_once_notification__title" comment="Title of the notification for a single crash">Keyboard has stopped working…</string>
+    <string name="crash_once_notification__title" comment="Title of the notification for a single crash">Keyboard has stopped workingâ€¦</string>
     <string name="crash_once_notification__body" comment="Body of the notification for a single crash">Tap to view error details</string>
-    <string name="crash_multiple_notification__title" comment="Title of the notification for consecutive crashes">Keyboard seems to stop working repeatedly…</string>
+    <string name="crash_multiple_notification__title" comment="Title of the notification for consecutive crashes">Keyboard seems to stop working repeatedlyâ€¦</string>
     <string name="crash_multiple_notification__body" comment="Body of the notification for consecutive crashes">Falling back to previous keyboard to stop infinite crash loop. Tap to view error details</string>
 
 
@@ -841,7 +841,7 @@
     <string name="devtools__debuglog__copied_to_clipboard">Copied debug log to clipboard</string>
     <string name="devtools__debuglog__copy_log">Copy log</string>
     <string name="devtools__debuglog__copy_for_github">Copy log (GitHub formatting)</string>
-    <string name="devtools__debuglog__loading">Loading…</string>
+    <string name="devtools__debuglog__loading">Loadingâ€¦</string>
 
 
     <!-- Extension strings -->
@@ -1110,7 +1110,7 @@
 
     <string name="enum__space_bar_mode__nothing" comment="Enum value label">No label</string>
     <string name="enum__space_bar_mode__current_language" comment="Enum value label">Current language</string>
-    <string name="enum__space_bar_mode__space_bar_key" comment="Enum value label">␣</string>
+    <string name="enum__space_bar_mode__space_bar_key" comment="Enum value label">â£</string>
 
     <string name="enum__spelling_language_mode__use_system_languages" comment="Enum value label">Use system languages</string>
     <string name="enum__spelling_language_mode__use_keyboard_subtypes" comment="Enum value label">Use keyboard subtypes</string>
@@ -1187,3 +1187,4 @@
     </plurals>
 
 </resources>
+
