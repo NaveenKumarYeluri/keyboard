@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2021-2026 The FlorisBoard Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -50,6 +50,7 @@ import dev.patrickgold.florisboard.ime.smartbar.CandidatesDisplayMode
 import dev.patrickgold.florisboard.ime.smartbar.ExtendedActionsPlacement
 import dev.patrickgold.florisboard.ime.smartbar.IncognitoDisplayMode
 import dev.patrickgold.florisboard.ime.smartbar.SmartbarLayout
+import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickAction
 import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickActionArrangement
 import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickActionJsonConfig
 import dev.patrickgold.florisboard.ime.text.gestures.SwipeAction
@@ -800,9 +801,23 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
                 var newArrangement = arrangement.migrateToK3Descriptors()
                 QuickActionArrangement.Default.forEach { defaultAction ->
                     if (defaultAction !in newArrangement) {
-                        newArrangement = newArrangement.copy(
-                            dynamicActions = newArrangement.dynamicActions.plus(defaultAction),
-                        )
+                        val dynamic = newArrangement.dynamicActions.toMutableList()
+                        val insertAfter = if (
+                            defaultAction is QuickAction.InsertK3Descriptor &&
+                            defaultAction.descriptor == ImeActions.AddToDictionary
+                        ) {
+                            dynamic.indexOfFirst {
+                                it is QuickAction.InsertK3Descriptor && it.descriptor == ImeActions.SelectAll
+                            }
+                        } else {
+                            -1
+                        }
+                        if (insertAfter >= 0 && insertAfter < dynamic.size) {
+                            dynamic.add(insertAfter + 1, defaultAction)
+                        } else {
+                            dynamic.add(defaultAction)
+                        }
+                        newArrangement = newArrangement.copy(dynamicActions = dynamic)
                     }
                 }
                 val json = QuickActionJsonConfig.encodeToString(newArrangement.distinct())
@@ -976,3 +991,5 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         }
     }
 }
+
+
