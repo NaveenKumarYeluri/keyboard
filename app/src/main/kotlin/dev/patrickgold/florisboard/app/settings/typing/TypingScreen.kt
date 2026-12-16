@@ -22,9 +22,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import dev.patrickgold.florisboard.ime.keyboard3.touch.ShiftKeyBehavior
 import dev.patrickgold.florisboard.ime.nlp.SpellingLanguageMode
 import dev.patrickgold.florisboard.app.components.FlorisScreenNg
 import dev.patrickgold.jetpref.datastore.ui.ListPreference
+import dev.patrickgold.jetpref.datastore.ui.Preference
 import dev.patrickgold.jetpref.datastore.ui.SwitchPreference
 import org.florisboard.lib.android.AndroidVersion
 import org.florisboard.lib.compose.stringRes
@@ -171,14 +171,32 @@ fun TypingScreen() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
+                var contactsToggleInitialized by remember { mutableStateOf(false) }
+                var prevUseContacts by remember { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(allowPersonalData, contactsPermissionGranted, useContacts) {
+                    if (!contactsToggleInitialized) {
+                        contactsToggleInitialized = true
+                        prevUseContacts = useContacts
+                        if (!allowPersonalData && useContacts) {
+                            prefs.spelling.useContacts.set(false)
+                        }
+                        if (allowPersonalData && useContacts && !contactsPermissionGranted) {
+                            // Permission was revoked/missing: keep state truthful.
+                            prefs.spelling.useContacts.set(false)
+                        }
+                        return@LaunchedEffect
+                    }
+
+                    val wasEnabled = prevUseContacts == true
+                    prevUseContacts = useContacts
+
                     when {
                         !allowPersonalData && useContacts -> {
                             prefs.spelling.useContacts.set(false)
                         }
-                        allowPersonalData && useContacts && !contactsPermissionGranted -> {
-                            // User opted in but permission is missing: send them to this app's
-                            // Android settings page to grant Contacts permission manually.
+                        !contactsPermissionGranted && useContacts && !wasEnabled && allowPersonalData -> {
+                            // User just tried to enable contacts without permission: send them to
+                            // this app's Android settings page to grant Contacts permission manually.
                             prefs.spelling.useContacts.set(false)
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.fromParts("package", context.packageName, null)
@@ -186,12 +204,15 @@ fun TypingScreen() {
                             }
                             runCatching { context.startActivity(intent) }
                         }
+                        !contactsPermissionGranted && useContacts -> {
+                            prefs.spelling.useContacts.set(false)
+                        }
                     }
                 }
                 SpellCheckerServiceSelector(florisSpellCheckerEnabled)
                 ListPreference(
                     prefs.spelling.languageMode,
-                    shapes = ListItemDefaults.segmentedShapes(1, count),
+                    shapes = ListItemDefaults.segmentedShapes(0, count),
                     icon = Icons.Default.Language,
                     title = stringRes(R.string.pref__spelling__language_mode__label),
                     entries = enumDisplayEntriesOf(SpellingLanguageMode::class),
@@ -199,15 +220,15 @@ fun TypingScreen() {
                 )
                 SwitchPreference(
                     prefs.suggestion.allowPersonalDataSuggestions,
-                    shapes = ListItemDefaults.segmentedShapes(2, count),
+                    shapes = ListItemDefaults.segmentedShapes(1, count),
                     icon = Icons.Default.Person,
                     title = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__label),
                     summary = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__summary),
                 )
                 SwitchPreference(
                     prefs.spelling.useContacts,
-                    shapes = ListItemDefaults.segmentedShapes(3, count),
-                    icon = Icons.Default.Contacts,
+                    shapes = ListItemDefaults.segmentedShapes(2, count),
+                    icon = Icons.Default.Person,
                     title = stringRes(R.string.pref__spelling__use_contacts__label),
                     summary = if (contactsPermissionGranted) {
                         stringRes(R.string.pref__spelling__use_contacts__summary)
@@ -215,6 +236,20 @@ fun TypingScreen() {
                         stringRes(R.string.pref__spelling__use_contacts__summary_permission)
                     },
                     enabledIf = { prefs.suggestion.allowPersonalDataSuggestions isEqualTo true },
+                )
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(3, count),
+                    icon = Icons.Default.Person,
+                    title = stringRes(R.string.pref__spelling__use_contacts__open_app_settings__label),
+                    summary = stringRes(R.string.pref__spelling__use_contacts__open_app_settings__summary),
+                    enabledIf = { prefs.suggestion.allowPersonalDataSuggestions isEqualTo true },
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(intent) }
+                    },
                 )
             }
         }

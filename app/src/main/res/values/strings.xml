@@ -542,7 +542,9 @@
     <string name="pref__spelling__language_mode__label" comment="Label of Language mode pref">Languages</string>
     <string name="pref__spelling__use_contacts__label" comment="Label of Use contact list pref">Use names from contacts</string>
     <string name="pref__spelling__use_contacts__summary" comment="Summary of Use contact list pref">Look up names, emails, and phone numbers from your contact list (on-device only)</string>
-    <string name="pref__spelling__use_contacts__summary_permission" comment="Summary of Use contact list pref when permission is missing">Contacts permission is not granted. Tap to open this app\'s permission settings.</string>
+    <string name="pref__spelling__use_contacts__summary_permission" comment="Summary of Use contact list pref when permission is missing">Contacts permission is not granted. Enable the toggle to open this app\'s permission settings.</string>
+    <string name="pref__spelling__use_contacts__open_app_settings__label">Open app permission settings</string>
+    <string name="pref__spelling__use_contacts__open_app_settings__summary">Grant or revoke Contacts permission for this app in Android settings</string>
     <string name="pref__spelling__use_udm_entries__label" comment="Label of Use user dictionary entries pref">Use user dictionary entries</string>
     <string name="pref__spelling__use_udm_entries__summary" comment="Summary of Use user dictionary entries pref">Look up entries from the user dictionaries</string>
 

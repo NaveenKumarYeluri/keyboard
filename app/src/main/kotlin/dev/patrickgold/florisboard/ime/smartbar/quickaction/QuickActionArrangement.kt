@@ -110,6 +110,7 @@ data class QuickActionArrangement(
                 QuickAction.InsertK3Descriptor(ImeActions.ClipboardCut),
                 QuickAction.InsertK3Descriptor(ImeActions.ClipboardPaste),
                 QuickAction.InsertK3Descriptor(ImeActions.SelectAll),
+                QuickAction.InsertK3Descriptor(ImeActions.AddToDictionary),
                 QuickAction.InsertK3Descriptor(ImeActions.SwitchToNextSubtype),
                 QuickAction.InsertK3Descriptor(ImeActions.Delete),
                 QuickAction.InsertK3Descriptor(ImeActions.HideImeWindow),
