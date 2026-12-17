@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2026 The FlorisBoard Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -175,7 +176,7 @@ fun staticIcon3(value: K3Descriptor, context: Context): ImageVector? {
         ImeIcons.ToggleResizeMode -> context.vectorResource(R.drawable.ic_resize)
         ImeIcons.Undo -> Icons.AutoMirrored.Filled.Undo
         ImeIcons.Voice -> Icons.Default.KeyboardVoice
-        ImeIcons.AddToDictionary -> Icons.Default.Add
+        ImeIcons.AddToDictionary -> Icons.Default.BookmarkAdd
         else -> null
     }
 }
@@ -188,3 +189,5 @@ private fun Context.vectorResource(@DrawableRes id: Int): ImageVector? {
         null
     }
 }
+
+
