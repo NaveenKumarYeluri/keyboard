@@ -810,6 +810,25 @@ class ImeController(
         private fun commitTypedTextNatively(text: String): Boolean {
             val editor = state.editor
             if (text.isEmpty()) return false
+            if (text == " " && prefs.correction.doubleSpacePeriod.get()) {
+                val before = editor.getTextBeforeSelection(4).orEmpty()
+                val prev = before.lastOrNull()
+                val prevPrev = before.dropLast(1).lastOrNull()
+                val canInsertPeriod = prev == ' ' &&
+                    prevPrev != null &&
+                    prevPrev != ' ' &&
+                    prevPrev != '\n' &&
+                    prevPrev != '\t' &&
+                    prevPrev !in ".!?;:,"
+                if (canInsertPeriod) {
+                    editor.finishComposingText()
+                    if (!editor.deleteTextBeforeCursor(1)) return false
+                    if (!editor.commitTextAtCursor(". ")) return false
+                    resyncContentAfterNativeEdit()
+                    reevaluateInputShiftState()
+                    return true
+                }
+            }
             editor.finishComposingText()
             if (!editor.commitTextAtCursor(text)) return false
             resyncContentAfterNativeEdit()

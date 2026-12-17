@@ -98,9 +98,15 @@ fun TypingScreen() {
             SegmentedListColumn(title = stringRes(R.string.pref__correction__title)) {
                 SwitchPreference(
                     prefs.correction.autoReplaceMistypedWords,
-                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    shapes = ListItemDefaults.segmentedShapes(0, 2),
                     title = stringRes(R.string.pref__correction__auto_replace_mistyped_words__label),
                     summary = stringRes(R.string.pref__correction__auto_replace_mistyped_words__summary),
+                )
+                SwitchPreference(
+                    prefs.correction.doubleSpacePeriod,
+                    shapes = ListItemDefaults.segmentedShapes(1, 2),
+                    title = stringRes(R.string.pref__correction__double_space_period__label),
+                    summary = stringRes(R.string.pref__correction__double_space_period__summary),
                 )
             }
 
