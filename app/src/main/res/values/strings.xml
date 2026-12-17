@@ -522,6 +522,8 @@
     <string name="pref__suggestion__ai_enabled__summary" comment="Preference summary">Uses a small offline model to reorder suggestions. Typed text never leaves the device.</string>
     <string name="pref__suggestion__allow_personal_data_suggestions__label" comment="Preference title">Allow personal data suggestions</string>
     <string name="pref__suggestion__allow_personal_data_suggestions__summary" comment="Preference summary">Suggest emails, phone numbers, URLs, handles/IDs, and other personal data from your clipboard and (when enabled) contacts. All processing stays on-device.</string>
+    <string name="pref__suggestion__learn_entered_emails__label">Save entered emails to dictionary</string>
+    <string name="pref__suggestion__learn_entered_emails__summary">When you pick or enter an email address, save it to your personal dictionary so you can delete it later from Dictionary settings</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__label" comment="Preference title">System autofill suggestions</string>
     <string name="pref__suggestion__api30_inline_suggestions_enabled__summary" comment="Preference summary">Show inline suggestions provided by autofill services</string>
     <string name="pref__suggestion__incognito_mode__label" comment="Label of Incognito mode preference in Typing">Incognito mode</string>
@@ -556,7 +558,7 @@
     <string name="pref__dictionary__enable_internal_user_dictionary__label" comment="Preference title">Enable internal user dictionary</string>
     <string name="pref__dictionary__enable_internal_user_dictionary__summary" comment="Preference summary">Suggest words stored in the internal user dictionary</string>
     <string name="pref__dictionary__manage_floris_user_dictionary__label" comment="Preference title">Manage internal user dictionary</string>
-    <string name="pref__dictionary__manage_floris_user_dictionary__summary" comment="Preference summary">Add, view, and remove entries for the internal user dictionary</string>
+    <string name="pref__dictionary__manage_floris_user_dictionary__summary" comment="Preference summary">Add, view, and remove entries for the personal user dictionary (including saved emails/words)</string>
     <string name="settings__udm__title_floris" comment="Title of the User Dictionary Manager activity for internal">Internal user dictionary</string>
     <string name="settings__udm__title_system" comment="Title of the User Dictionary Manager activity for system">System user dictionary</string>
     <string name="settings__udm__no_words_in_dictionary" comment="String to show if no words are present in the dictionary">This user dictionary does not contain any words.</string>
@@ -1187,4 +1189,6 @@
     </plurals>
 
 </resources>
+
+
 

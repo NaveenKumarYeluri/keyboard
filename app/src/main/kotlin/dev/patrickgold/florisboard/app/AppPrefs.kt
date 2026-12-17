@@ -669,6 +669,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "suggestion__allow_personal_data_suggestions",
             default = false,
         )
+        val learnEnteredEmails = boolean(
+            key = "suggestion__learn_entered_emails",
+            default = false,
+        )
         val incognitoMode = enum(
             key = "suggestion__incognito_mode",
             default = IncognitoMode.DYNAMIC_ON_OFF,
@@ -991,5 +995,6 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         }
     }
 }
+
 
 

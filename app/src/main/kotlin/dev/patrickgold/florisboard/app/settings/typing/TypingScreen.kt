@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2021-2026 The FlorisBoard Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -43,6 +43,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.app.LocalNavController
+import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.app.components.ScrollableScreenColumn
 import dev.patrickgold.florisboard.app.components.SegmentedListColumn
 import dev.patrickgold.florisboard.app.enumDisplayEntriesOf
@@ -145,7 +147,8 @@ fun TypingScreen() {
             }
 
             SegmentedListColumn(title = stringRes(R.string.pref__spelling__title)) {
-                val count = 4
+                val count = 6
+                val navController = LocalNavController.current
                 val florisSpellCheckerEnabled = remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
@@ -210,9 +213,16 @@ fun TypingScreen() {
                     }
                 }
                 SpellCheckerServiceSelector(florisSpellCheckerEnabled)
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(0, count),
+                    icon = Icons.Default.Person,
+                    title = stringRes(R.string.settings__udm__title_floris),
+                    summary = stringRes(R.string.pref__dictionary__manage_floris_user_dictionary__summary),
+                    onClick = { navController.navigate(Routes.Settings.UserDictionary(dev.patrickgold.florisboard.app.settings.dictionary.UserDictionaryType.FLORIS)) },
+                )
                 ListPreference(
                     prefs.spelling.languageMode,
-                    shapes = ListItemDefaults.segmentedShapes(0, count),
+                    shapes = ListItemDefaults.segmentedShapes(1, count),
                     icon = Icons.Default.Language,
                     title = stringRes(R.string.pref__spelling__language_mode__label),
                     entries = enumDisplayEntriesOf(SpellingLanguageMode::class),
@@ -220,14 +230,22 @@ fun TypingScreen() {
                 )
                 SwitchPreference(
                     prefs.suggestion.allowPersonalDataSuggestions,
-                    shapes = ListItemDefaults.segmentedShapes(1, count),
+                    shapes = ListItemDefaults.segmentedShapes(2, count),
                     icon = Icons.Default.Person,
                     title = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__label),
                     summary = stringRes(R.string.pref__suggestion__allow_personal_data_suggestions__summary),
                 )
                 SwitchPreference(
+                    prefs.suggestion.learnEnteredEmails,
+                    shapes = ListItemDefaults.segmentedShapes(3, count),
+                    icon = Icons.Default.Person,
+                    title = stringRes(R.string.pref__suggestion__learn_entered_emails__label),
+                    summary = stringRes(R.string.pref__suggestion__learn_entered_emails__summary),
+                    enabledIf = { prefs.suggestion.allowPersonalDataSuggestions isEqualTo true },
+                )
+                SwitchPreference(
                     prefs.spelling.useContacts,
-                    shapes = ListItemDefaults.segmentedShapes(2, count),
+                    shapes = ListItemDefaults.segmentedShapes(4, count),
                     icon = Icons.Default.Person,
                     title = stringRes(R.string.pref__spelling__use_contacts__label),
                     summary = if (contactsPermissionGranted) {
@@ -255,3 +273,10 @@ fun TypingScreen() {
         }
     }
 }
+
+
+
+
+
+
+
