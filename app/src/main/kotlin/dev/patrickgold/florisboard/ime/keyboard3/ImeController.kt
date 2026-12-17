@@ -822,7 +822,7 @@ class ImeController(
                     prevPrev !in ".!?;:,"
                 if (canInsertPeriod) {
                     editor.finishComposingText()
-                    if (!editor.deleteTextBeforeCursor(1)) return false
+                    editor.deleteSurroundingText(1, 0)
                     if (!editor.commitTextAtCursor(". ")) return false
                     resyncContentAfterNativeEdit()
                     reevaluateInputShiftState()
