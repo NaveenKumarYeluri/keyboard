@@ -167,7 +167,6 @@ fun TypingScreen() {
                         ) == PackageManager.PERMISSION_GRANTED
                     )
                 }
-                var pendingContactsPermissionRequest by remember { mutableStateOf<String?>(null) }
                 val contactsPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { granted ->
@@ -175,12 +174,10 @@ fun TypingScreen() {
                         context,
                         Manifest.permission.READ_CONTACTS,
                     ) == PackageManager.PERMISSION_GRANTED
-                    val source = pendingContactsPermissionRequest
-                    pendingContactsPermissionRequest = null
                     if (!contactsPermissionGranted) {
-                        if (source == "contacts") {
-                            prefs.spelling.useContacts.set(false)
-                        }
+                        // The prompt is only shown from the contacts toggle, so keep that toggle
+                        // truthful when the user denies or revokes permission.
+                        prefs.spelling.useContacts.set(false)
                         val canAskAgain = activity?.let {
                             ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.READ_CONTACTS)
                         } ?: false
@@ -205,14 +202,12 @@ fun TypingScreen() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
-                var togglesInitialized by remember { mutableStateOf(false) }
+                var contactsToggleInitialized by remember { mutableStateOf(false) }
                 var prevUseContacts by remember { mutableStateOf<Boolean?>(null) }
-                var prevAllowPersonalData by remember { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(allowPersonalData, contactsPermissionGranted, useContacts) {
-                    if (!togglesInitialized) {
-                        togglesInitialized = true
+                    if (!contactsToggleInitialized) {
+                        contactsToggleInitialized = true
                         prevUseContacts = useContacts
-                        prevAllowPersonalData = allowPersonalData
                         if (!allowPersonalData && useContacts) {
                             prefs.spelling.useContacts.set(false)
                         }
@@ -224,28 +219,17 @@ fun TypingScreen() {
                     }
 
                     val contactsWasEnabled = prevUseContacts == true
-                    val personalDataWasEnabled = prevAllowPersonalData == true
                     prevUseContacts = useContacts
-                    prevAllowPersonalData = allowPersonalData
 
                     when {
                         !allowPersonalData && useContacts -> {
                             prefs.spelling.useContacts.set(false)
                         }
                         !contactsPermissionGranted && useContacts && !contactsWasEnabled && allowPersonalData -> {
-                            // User enabled contacts: ask for Contacts permission via system popup.
-                            pendingContactsPermissionRequest = "contacts"
+                            // Only the contacts toggle asks for Contacts permission; personal-data
+                            // suggestions work without it.
                             runCatching { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
-                                .onFailure {
-                                    pendingContactsPermissionRequest = null
-                                    prefs.spelling.useContacts.set(false)
-                                }
-                        }
-                        !contactsPermissionGranted && allowPersonalData && !personalDataWasEnabled -> {
-                            // User enabled personal-data suggestions: also ask for Contacts permission popup.
-                            pendingContactsPermissionRequest = "personal_data"
-                            runCatching { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
-                                .onFailure { pendingContactsPermissionRequest = null }
+                                .onFailure { prefs.spelling.useContacts.set(false) }
                         }
                         !contactsPermissionGranted && useContacts -> {
                             prefs.spelling.useContacts.set(false)
