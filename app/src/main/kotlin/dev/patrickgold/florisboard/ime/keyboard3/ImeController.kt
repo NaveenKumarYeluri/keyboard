@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2026 The FlorisBoard Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -1041,9 +1041,30 @@ class ImeController(
             resyncContentAfterNativeEdit()
         }
 
+        private fun maybeLearnEnteredEmail(separator: String) {
+            if (separator.length != 1) return
+            val ch = separator[0]
+            if (!ch.isWhitespace() && ch !in ".,!?;:") return
+            if (!prefs.suggestion.allowPersonalDataSuggestions.get() || !prefs.suggestion.learnEnteredEmails.get()) return
+            if (state.flags.isIncognitoMode) return
+            val before = state.editor.getTextBeforeSelection(160).orEmpty()
+            val token = before.takeLastWhile { !it.isWhitespace() }.trimEnd('.', ',', '!', '?', ';', ':')
+            if (token.isBlank()) return
+            val isEmail = dev.patrickgold.florisboard.lib.util.NetworkUtils.isEmailAddress(token) ||
+                dev.patrickgold.florisboard.lib.util.NetworkUtils.getEmailAddresses(token).any { it.value.equals(token, ignoreCase = true) }
+            if (!isEmail) return
+            val locale = FlorisApplication.getHack().subtypeManager.value.activeSubtype.primaryLocale
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching { DictionaryManager.default().addWord(token, locale) }
+                }
+            }
+        }
+
         override fun emitText(value: K3String) {
             glideBackspaceWordLength = 0
             val text = value.toText()
+            maybeLearnEnteredEmail(text)
             if (isTeluguPhonetic && text.length == 1 && text[0].let { it in 'a'..'z' || it in 'A'..'Z' }) {
                 clearAutoCorrectionUndo()
                 val raw = phoneticLatin + text.lowercase()
@@ -1370,7 +1391,18 @@ class ImeController(
                 }
             }
             when (candidate) {
-                is ClipboardSuggestionCandidate -> emitClipboardItem(candidate.clipboardItem)
+                is ClipboardSuggestionCandidate -> {
+                    // Replace the currently typed token (name/email/phone prefix) with the picked suggestion.
+                    val before = state.editor.getTextBeforeSelection(64).orEmpty()
+                    val tokenLen = before.takeLastWhile { ch ->
+                        ch.isLetterOrDigit() || ch == '@' || ch == '.' || ch == '_' || ch == '-' || ch == '+' ||
+                            ch == '\'' || ch == '(' || ch == ')'
+                    }.length
+                    if (tokenLen > 0) {
+                        deletePrecisely(tokenLen, OperationUnit.CHARACTERS)
+                    }
+                    emitClipboardItem(candidate.clipboardItem)
+                }
                 else -> emitCompletion(candidate)
             }
         }
@@ -1704,3 +1736,6 @@ fun K3Content.cursorCapsMode(inputAttributes: InputAttributes): InputAttributes.
         TextUtils.getCapsMode(surroundingText.textBefore, surroundingText.textBefore.length, inputAttributes.raw)
     )
 }
+
+
+
