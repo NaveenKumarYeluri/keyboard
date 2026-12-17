@@ -36,8 +36,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.patrickgold.jetpref.datastore.model.collectAsState
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -156,6 +158,7 @@ fun TypingScreen() {
                 val florisSpellCheckerEnabled = remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
+                val scope = rememberCoroutineScope()
                 val activity = context as? Activity
                 val allowPersonalData by prefs.suggestion.allowPersonalDataSuggestions.collectAsState()
                 val useContacts by prefs.spelling.useContacts.collectAsState()
@@ -177,7 +180,7 @@ fun TypingScreen() {
                     if (!contactsPermissionGranted) {
                         // The prompt is only shown from the contacts toggle, so keep that toggle
                         // truthful when the user denies or revokes permission.
-                        prefs.spelling.useContacts.set(false)
+                        scope.launch { prefs.spelling.useContacts.set(false) }
                         val canAskAgain = activity?.let {
                             ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.READ_CONTACTS)
                         } ?: false
