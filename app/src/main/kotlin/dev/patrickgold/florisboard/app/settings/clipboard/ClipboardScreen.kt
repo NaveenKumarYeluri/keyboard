@@ -16,20 +16,31 @@
 
 package dev.patrickgold.florisboard.app.settings.clipboard
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.components.ScrollableScreenColumn
 import dev.patrickgold.florisboard.app.components.SegmentedListColumn
 import dev.patrickgold.florisboard.app.enumDisplayEntriesOf
 import dev.patrickgold.florisboard.ime.clipboard.CLIPBOARD_HISTORY_NUM_GRID_COLUMNS_AUTO
+import dev.patrickgold.florisboard.clipboardManager
 import dev.patrickgold.florisboard.ime.clipboard.ClipboardSyncBehavior
 import dev.patrickgold.florisboard.app.components.FlorisScreenNg
 import dev.patrickgold.jetpref.datastore.ui.DialogSliderPreference
 import dev.patrickgold.jetpref.datastore.ui.ExperimentalJetPrefDatastoreUi
 import dev.patrickgold.jetpref.datastore.ui.ListPreference
+import dev.patrickgold.jetpref.datastore.ui.Preference
 import dev.patrickgold.jetpref.datastore.ui.SwitchPreference
+import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialog
 import org.florisboard.lib.android.AndroidVersion
 import org.florisboard.lib.compose.pluralsRes
 import org.florisboard.lib.compose.stringRes
@@ -89,8 +100,25 @@ fun ClipboardScreen() {
             }
 
             SegmentedListColumn(title = stringRes(R.string.pref__clipboard__group_clipboard_history__label)) {
+                val context = LocalContext.current
+                val clipboardManager by context.clipboardManager()
+                var showClearHistoryDialog by remember { mutableStateOf(false) }
+                if (showClearHistoryDialog) {
+                    JetPrefAlertDialog(
+                        title = stringRes(R.string.clip__clear_history),
+                        confirmLabel = stringRes(R.string.action__yes),
+                        dismissLabel = stringRes(R.string.action__no),
+                        onConfirm = {
+                            clipboardManager.clearHistory()
+                            showClearHistoryDialog = false
+                        },
+                        onDismiss = { showClearHistoryDialog = false },
+                    ) {
+                        Text(text = stringRes(R.string.clip__clear_history__summary))
+                    }
+                }
                 val countOffset = if (AndroidVersion.ATLEAST_API33_T) 2 else 0
-                val count = 9 + countOffset
+                val count = 10 + countOffset
                 SwitchPreference(
                     prefs.clipboard.historyEnabled,
                     shapes = ListItemDefaults.segmentedShapes(0, count),
@@ -186,6 +214,14 @@ fun ClipboardScreen() {
                     title = stringRes(R.string.pref__clipboard__clear_primary_clip_affects_history_if_unpinned__label),
                     summary = stringRes(R.string.pref__clipboard__clear_primary_clip_affects_history_if_unpinned__summary),
                     enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
+                )
+                Preference(
+                    icon = Icons.Default.Delete,
+                    shapes = ListItemDefaults.segmentedShapes(9 + countOffset, count),
+                    title = stringRes(R.string.clip__clear_history),
+                    summary = stringRes(R.string.clip__clear_history__summary),
+                    enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
+                    onClick = { showClearHistoryDialog = true },
                 )
             }
         }
