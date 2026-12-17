@@ -503,12 +503,10 @@ class NlpManager(context: Context) {
                             if (match.value != itemText && isUniqueMatch) {
                                 add(ClipboardSuggestionCandidate(
                                     clipboardItem = currentItem.copy(
-                                        // TODO: adjust regex of phone number so we don't need to manually strip the
-                                        //  parentheses from the match results
-                                        text = if (match.value.startsWith("(") && match.value.endsWith(")")) {
-                                            match.value.substring(1, match.value.length - 1)
+                                        text = if (NetworkUtils.isPhoneNumber(match.value)) {
+                                            normalizePhoneSuggestion(match.value)
                                         } else {
-                                            match.value
+                                            match.value.trim()
                                         }
                                     ),
                                     sourceProvider = this@ClipboardSuggestionProvider,
@@ -585,7 +583,7 @@ class NlpManager(context: Context) {
             )
             val safeQuery = query.replace("%", "").replace("_", "")
             val selection = "${ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY} LIKE ? OR ${ContactsContract.CommonDataKinds.Contactables.DATA} LIKE ?"
-            val args = arrayOf("$safeQuery%", "$safeQuery%")
+            val args = arrayOf("%$safeQuery%", "%$safeQuery%")
             val sort = "${ContactsContract.CommonDataKinds.Contactables.DISPLAY_NAME_PRIMARY} COLLATE NOCASE ASC"
             runCatching {
                 context.contentResolver.query(
@@ -604,7 +602,7 @@ class NlpManager(context: Context) {
                         val data = if (dataIdx >= 0) cursor.getString(dataIdx)?.trim().orEmpty() else ""
                         val candidate = when (mime) {
                             ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE -> data
-                            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> data
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> normalizePhoneSuggestion(data)
                             ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE ->
                                 data.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
                             ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE -> data
@@ -615,9 +613,10 @@ class NlpManager(context: Context) {
                         val q = query.lowercase()
                         val nameLower = name.lowercase()
                         val nameMatches = nameLower.startsWith(q) || nameLower.split(Regex("\\s+")).any { it.startsWith(q) }
-                        if (lower.startsWith(q) && lower != q) {
+                        val dataMatchesNameQuery = nameMatches || lower.contains(q)
+                        if ((lower.startsWith(q) || lower.contains(q)) && lower != q) {
                             out.add(candidate)
-                        } else if (nameMatches && data.isNotBlank() && mime in setOf(
+                        } else if (dataMatchesNameQuery && data.isNotBlank() && mime in setOf(
                                 ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
                                 ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
                                 ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
@@ -632,18 +631,26 @@ class NlpManager(context: Context) {
             return out.toList()
         }
 
+        private fun normalizePhoneSuggestion(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return trimmed
+            val hasPlus = trimmed.startsWith("+")
+            val digits = trimmed.filter { it.isDigit() }
+            if (digits.isEmpty()) return trimmed
+            return if (hasPlus) "+$digits" else digits
+        }
+
         private fun extractPersonalData(text: String): List<String> {
             val out = linkedSetOf<String>()
             out.addAll(NetworkUtils.getEmailAddresses(text).map { it.value.trim() })
-            out.addAll(NetworkUtils.getPhoneNumbers(text).map { match ->
-                match.value.trim().let { v ->
-                    if (v.startsWith("(") && v.endsWith(")")) v.substring(1, v.length - 1) else v
-                }
-            })
+            out.addAll(NetworkUtils.getPhoneNumbers(text).map { match -> normalizePhoneSuggestion(match.value) })
             out.addAll(NetworkUtils.getUrls(text).map { it.value.trim() })
             // Raw email-like / phone-like tokens that regex may miss in partial user-saved text.
             val tokenRegex = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|\+?[0-9][0-9().\-\s]{6,}[0-9]""")
-            tokenRegex.findAll(text).forEach { out.add(it.value.trim()) }
+            tokenRegex.findAll(text).forEach { m ->
+                val v = m.value.trim()
+                out.add(if (v.contains('@')) v else normalizePhoneSuggestion(v))
+            }
             // Common local handles/IDs (e.g. @name, UPI-like id) - local clipboard only, no network.
             val handleRegex = Regex("(?<![A-Za-z0-9._%+\\-])@[A-Za-z0-9._]{2,}|[A-Za-z0-9.\\-_]{2,}@[A-Za-z]{2,}")
             handleRegex.findAll(text).forEach { out.add(it.value.trim()) }
@@ -662,5 +669,12 @@ class NlpManager(context: Context) {
             }
     }
 }
+
+
+
+
+
+
+
 
 
