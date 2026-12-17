@@ -17,10 +17,14 @@
 package dev.patrickgold.florisboard.app.settings.typing
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Language
@@ -152,6 +156,7 @@ fun TypingScreen() {
                 val florisSpellCheckerEnabled = remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
+                val activity = context as? Activity
                 val allowPersonalData by prefs.suggestion.allowPersonalDataSuggestions.collectAsState()
                 val useContacts by prefs.spelling.useContacts.collectAsState()
                 var contactsPermissionGranted by remember {
@@ -161,6 +166,32 @@ fun TypingScreen() {
                             Manifest.permission.READ_CONTACTS,
                         ) == PackageManager.PERMISSION_GRANTED
                     )
+                }
+                var pendingContactsPermissionRequest by remember { mutableStateOf<String?>(null) }
+                val contactsPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    contactsPermissionGranted = granted || ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.READ_CONTACTS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    val source = pendingContactsPermissionRequest
+                    pendingContactsPermissionRequest = null
+                    if (!contactsPermissionGranted) {
+                        if (source == "contacts") {
+                            prefs.spelling.useContacts.set(false)
+                        }
+                        val canAskAgain = activity?.let {
+                            ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.READ_CONTACTS)
+                        } ?: false
+                        if (!canAskAgain) {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
                 }
                 DisposableEffect(lifecycleOwner, context) {
                     val observer = LifecycleEventObserver { _, event ->
@@ -174,12 +205,14 @@ fun TypingScreen() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
-                var contactsToggleInitialized by remember { mutableStateOf(false) }
+                var togglesInitialized by remember { mutableStateOf(false) }
                 var prevUseContacts by remember { mutableStateOf<Boolean?>(null) }
+                var prevAllowPersonalData by remember { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(allowPersonalData, contactsPermissionGranted, useContacts) {
-                    if (!contactsToggleInitialized) {
-                        contactsToggleInitialized = true
+                    if (!togglesInitialized) {
+                        togglesInitialized = true
                         prevUseContacts = useContacts
+                        prevAllowPersonalData = allowPersonalData
                         if (!allowPersonalData && useContacts) {
                             prefs.spelling.useContacts.set(false)
                         }
@@ -190,22 +223,29 @@ fun TypingScreen() {
                         return@LaunchedEffect
                     }
 
-                    val wasEnabled = prevUseContacts == true
+                    val contactsWasEnabled = prevUseContacts == true
+                    val personalDataWasEnabled = prevAllowPersonalData == true
                     prevUseContacts = useContacts
+                    prevAllowPersonalData = allowPersonalData
 
                     when {
                         !allowPersonalData && useContacts -> {
                             prefs.spelling.useContacts.set(false)
                         }
-                        !contactsPermissionGranted && useContacts && !wasEnabled && allowPersonalData -> {
-                            // User just tried to enable contacts without permission: send them to
-                            // this app's Android settings page to grant Contacts permission manually.
-                            prefs.spelling.useContacts.set(false)
-                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = Uri.fromParts("package", context.packageName, null)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching { context.startActivity(intent) }
+                        !contactsPermissionGranted && useContacts && !contactsWasEnabled && allowPersonalData -> {
+                            // User enabled contacts: ask for Contacts permission via system popup.
+                            pendingContactsPermissionRequest = "contacts"
+                            runCatching { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
+                                .onFailure {
+                                    pendingContactsPermissionRequest = null
+                                    prefs.spelling.useContacts.set(false)
+                                }
+                        }
+                        !contactsPermissionGranted && allowPersonalData && !personalDataWasEnabled -> {
+                            // User enabled personal-data suggestions: also ask for Contacts permission popup.
+                            pendingContactsPermissionRequest = "personal_data"
+                            runCatching { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
+                                .onFailure { pendingContactsPermissionRequest = null }
                         }
                         !contactsPermissionGranted && useContacts -> {
                             prefs.spelling.useContacts.set(false)
@@ -273,6 +313,7 @@ fun TypingScreen() {
         }
     }
 }
+
 
 
 
