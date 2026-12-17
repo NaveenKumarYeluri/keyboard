@@ -522,6 +522,13 @@ class NlpManager(context: Context) {
         override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {
             if (candidate is ClipboardSuggestionCandidate) {
                 lastClipboardItemId = candidate.clipboardItem.id
+                if (shouldLearnClipboardPersonalData(candidate)) {
+                    val email = candidate.clipboardItem.text?.trim().orEmpty()
+                    runCatching {
+                        dev.patrickgold.florisboard.ime.dictionary.DictionaryManager.default()
+                            .addWord(email, subtype.primaryLocale)
+                    }
+                }
             }
         }
 
@@ -657,6 +664,15 @@ class NlpManager(context: Context) {
             return out.filter { it.isNotBlank() }
         }
 
+        private fun shouldLearnClipboardPersonalData(candidate: ClipboardSuggestionCandidate): Boolean {
+            val personalDataEnabled = prefs.suggestion.allowPersonalDataSuggestions.get()
+            val learnEmails = prefs.suggestion.learnEnteredEmails.get()
+            if (!personalDataEnabled || !learnEmails) return false
+            val text = candidate.clipboardItem.text?.trim().orEmpty()
+            if (text.isEmpty()) return false
+            return NetworkUtils.isEmailAddress(text) || NetworkUtils.getEmailAddresses(text).any { it.value.equals(text, ignoreCase = true) }
+        }
+
         private fun validateClipboardItem(currentItem: ClipboardItem?, lastItemId: Long, contentText: String) =
             currentItem?.takeIf {
                 // Check if already used
@@ -669,6 +685,7 @@ class NlpManager(context: Context) {
             }
     }
 }
+
 
 
 
