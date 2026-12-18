@@ -117,8 +117,23 @@ fun ClipboardScreen() {
                         Text(text = stringRes(R.string.clip__clear_history__summary))
                     }
                 }
+                var showClearFullHistoryDialog by remember { mutableStateOf(false) }
+                if (showClearFullHistoryDialog) {
+                    JetPrefAlertDialog(
+                        title = stringRes(R.string.clip__clear_full_history),
+                        confirmLabel = stringRes(R.string.action__yes),
+                        dismissLabel = stringRes(R.string.action__no),
+                        onConfirm = {
+                            clipboardManager.clearFullHistory()
+                            showClearFullHistoryDialog = false
+                        },
+                        onDismiss = { showClearFullHistoryDialog = false },
+                    ) {
+                        Text(text = stringRes(R.string.clip__clear_full_history__summary))
+                    }
+                }
                 val countOffset = if (AndroidVersion.ATLEAST_API33_T) 2 else 0
-                val count = 10 + countOffset
+                val count = 11 + countOffset
                 SwitchPreference(
                     prefs.clipboard.historyEnabled,
                     shapes = ListItemDefaults.segmentedShapes(0, count),
@@ -222,6 +237,14 @@ fun ClipboardScreen() {
                     summary = stringRes(R.string.clip__clear_history__summary),
                     enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
                     onClick = { showClearHistoryDialog = true },
+                )
+                Preference(
+                    icon = Icons.Default.Delete,
+                    shapes = ListItemDefaults.segmentedShapes(10 + countOffset, count),
+                    title = stringRes(R.string.clip__clear_full_history),
+                    summary = stringRes(R.string.clip__clear_full_history__summary),
+                    enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
+                    onClick = { showClearFullHistoryDialog = true },
                 )
             }
         }
