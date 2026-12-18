@@ -196,6 +196,29 @@ fun UserDictionaryScreen(type: UserDictionaryType) = FlorisScreen {
             }
         },
     )
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
+    if (showDeleteAllDialog) {
+        JetPrefAlertDialog(
+            title = stringRes(R.string.settings__udm__delete_all_words),
+            confirmLabel = stringRes(R.string.action__yes),
+            dismissLabel = stringRes(R.string.action__no),
+            onConfirm = {
+                runCatching {
+                    when (type) {
+                        UserDictionaryType.FLORIS -> dictionaryManager.florisUserDictionaryDatabase()?.reset()
+                        UserDictionaryType.SYSTEM -> dictionaryManager.systemUserDictionaryDatabase()?.reset()
+                    }
+                }.onFailure { error ->
+                    scope.launch { interactionController.showLongToast("Error: ${error.localizedMessage}") }
+                }
+                showDeleteAllDialog = false
+                buildUi()
+            },
+            onDismiss = { showDeleteAllDialog = false },
+        ) {
+            Text(text = stringRes(R.string.settings__udm__delete_all_words_confirm_message))
+        }
+    }
 
     navigationIcon {
         FlorisIconButton(
@@ -238,6 +261,13 @@ fun UserDictionaryScreen(type: UserDictionaryType) = FlorisScreen {
                     expanded = false
                 },
                 text = { Text(text = stringRes(R.string.action__export)) },
+            )
+            DropdownMenuItem(
+                onClick = {
+                    showDeleteAllDialog = true
+                    expanded = false
+                },
+                text = { Text(text = stringRes(R.string.settings__udm__delete_all_words)) },
             )
             if (type == UserDictionaryType.SYSTEM) {
                 DropdownMenuItem(
