@@ -55,6 +55,7 @@ import dev.patrickgold.florisboard.ime.keyboard3.hint.LongPressKeyHintPlacement
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.LocalInteractionController
 import dev.patrickgold.florisboard.ime.landscapeinput.LandscapeInputUiMode
 import dev.patrickgold.florisboard.ime.smartbar.IncognitoDisplayMode
+import dev.patrickgold.florisboard.ime.window.FlorisImeService
 import dev.patrickgold.florisboard.app.components.FlorisScreenNg
 import dev.patrickgold.jetpref.datastore.model.PreferenceData
 import dev.patrickgold.jetpref.datastore.model.collectAsState
@@ -185,8 +186,22 @@ fun KeyboardScreen() {
                         Text(text = stringRes(R.string.pref__keyboard__reset_layout__confirm))
                     }
                 }
+                val openKeyboardFirstMsg = stringRes(R.string.pref__keyboard__one_handed_mode__open_keyboard_first)
                 Preference(
-                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    shapes = ListItemDefaults.segmentedShapes(0, 2),
+                    title = stringRes(R.string.pref__keyboard__one_handed_mode__label),
+                    summary = stringRes(R.string.pref__keyboard__one_handed_mode__summary),
+                    onClick = {
+                        val windowController = FlorisImeService.windowControllerOrNull()
+                        if (windowController != null) {
+                            windowController.actions.toggleCompactLayout()
+                        } else {
+                            scope.launch { interactionController.showLongToast(openKeyboardFirstMsg) }
+                        }
+                    },
+                )
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(1, 2),
                     title = stringRes(R.string.pref__keyboard__reset_layout__label),
                     summary = stringRes(R.string.pref__keyboard__reset_layout__summary),
                     onClick = { showResetLayoutDialog = true },
