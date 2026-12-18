@@ -79,6 +79,7 @@ fun KeyboardScreen() {
     val prefs by FlorisPreferenceStore
     val interactionController = LocalInteractionController.current
     val navController = LocalNavController.current
+    val scope = rememberCoroutineScope()
 
     val systemTimingOptions by interactionController.activeSystemTimingOptions.collectAsState()
 
@@ -163,6 +164,32 @@ fun KeyboardScreen() {
                     min = 25,
                     max = 100,
                     stepIncrement = 5,
+                )
+            }
+
+            SegmentedListColumn {
+                var showResetLayoutDialog by remember { mutableStateOf(false) }
+                if (showResetLayoutDialog) {
+                    JetPrefAlertDialog(
+                        title = stringRes(R.string.pref__keyboard__reset_layout__label),
+                        confirmLabel = stringRes(R.string.action__yes),
+                        dismissLabel = stringRes(R.string.action__no),
+                        onConfirm = {
+                            scope.launch {
+                                prefs.keyboard.windowConfig.set(emptyMap())
+                            }
+                            showResetLayoutDialog = false
+                        },
+                        onDismiss = { showResetLayoutDialog = false },
+                    ) {
+                        Text(text = stringRes(R.string.pref__keyboard__reset_layout__confirm))
+                    }
+                }
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    title = stringRes(R.string.pref__keyboard__reset_layout__label),
+                    summary = stringRes(R.string.pref__keyboard__reset_layout__summary),
+                    onClick = { showResetLayoutDialog = true },
                 )
             }
 
