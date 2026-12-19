@@ -946,8 +946,11 @@ class ImeController(
                 // which makes K3 target the preceding space (or older text) on the next backspace.
                 // Let the app handle DEL itself. Some non-Compose editors also match the heuristic,
                 // so only fall back to a local snapshot advance when the editor reports stale text.
+                val packageName = editor.info.packageName.orEmpty()
                 val useComposeBackspace = editor.info.isLikelyComposeTextField ||
-                    editor.info.packageName == "com.google.android.apps.tasks"
+                    packageName == "com.google.android.apps.tasks" ||
+                    packageName.startsWith("net.cozic.joplin") ||
+                    packageName.contains("joplin")
                 if (useComposeBackspace) {
                     val beforeBackspace = state.content.surroundingText
                     val beforeSelection = state.content.selection
