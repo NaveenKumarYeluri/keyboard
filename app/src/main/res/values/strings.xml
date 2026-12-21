@@ -469,6 +469,10 @@
     <string name="pref__keyboard__one_handed_mode__label">One-handed mode</string>
     <string name="pref__keyboard__one_handed_mode__summary">Use compact keyboard layout for one-handed typing</string>
     <string name="pref__keyboard__one_handed_mode__open_keyboard_first">Open the keyboard first, then try again</string>
+    <string name="pref__keyboard__one_handed_mode__summary_on">Compact one-handed layout is on</string>
+    <string name="pref__keyboard__one_handed_mode__summary_off">Compact one-handed layout is off</string>
+    <string name="pref__keyboard__one_handed_mode_left__label">Move one-handed keyboard left</string>
+    <string name="pref__keyboard__one_handed_mode_right__label">Move one-handed keyboard right</string>
     <string name="pref__keyboard__reset_layout__summary">Restore default keyboard layout, size, and floating position</string>
     <string name="pref__keyboard__reset_layout__confirm">Reset keyboard size and position to defaults?</string>
     <string name="pref__keyboard__timeout_pref_use_system_summary" comment="Summary of the long press/multi tap timeout pref to indicate that the current mode is infer from system. {v} refers to the current system value in ms.">Use system ({v} ms)</string>
@@ -1200,6 +1204,7 @@
     </plurals>
 
 </resources>
+
 
 
 

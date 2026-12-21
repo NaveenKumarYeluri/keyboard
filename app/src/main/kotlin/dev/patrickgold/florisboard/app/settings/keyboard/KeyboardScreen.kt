@@ -57,6 +57,8 @@ import dev.patrickgold.florisboard.ime.keyboard3.interaction.showLongToast
 import dev.patrickgold.florisboard.ime.landscapeinput.LandscapeInputUiMode
 import dev.patrickgold.florisboard.ime.smartbar.IncognitoDisplayMode
 import dev.patrickgold.florisboard.FlorisImeService
+import dev.patrickgold.florisboard.ime.window.ImeWindowConfig
+import dev.patrickgold.florisboard.ime.window.ImeWindowMode
 import dev.patrickgold.florisboard.app.components.FlorisScreenNg
 import dev.patrickgold.jetpref.datastore.model.PreferenceData
 import dev.patrickgold.jetpref.datastore.model.collectAsState
@@ -69,6 +71,7 @@ import dev.patrickgold.jetpref.datastore.ui.Preference
 import dev.patrickgold.jetpref.datastore.ui.SwitchPreference
 import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialog
 import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialogDefaults
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.florisboard.lib.compose.stringRes
 import kotlin.math.round
@@ -169,7 +172,7 @@ fun KeyboardScreen() {
                 )
             }
 
-            SegmentedListColumn {
+            SegmentedListColumn(title = stringRes(R.string.pref__keyboard__one_handed_mode__label)) {
                 var showResetLayoutDialog by remember { mutableStateOf(false) }
                 if (showResetLayoutDialog) {
                     JetPrefAlertDialog(
@@ -187,13 +190,25 @@ fun KeyboardScreen() {
                         Text(text = stringRes(R.string.pref__keyboard__reset_layout__confirm))
                     }
                 }
+                val windowController = FlorisImeService.windowControllerOrNull()
+                val activeWindowConfig by (windowController?.activeWindowConfig
+                    ?: remember { MutableStateFlow(ImeWindowConfig.Default) })
+                    .collectAsState()
+                val compactOn = windowController != null &&
+                    activeWindowConfig.mode == ImeWindowMode.FIXED &&
+                    activeWindowConfig.fixedMode == ImeWindowMode.Fixed.COMPACT
                 val openKeyboardFirstMsg = stringRes(R.string.pref__keyboard__one_handed_mode__open_keyboard_first)
                 Preference(
-                    shapes = ListItemDefaults.segmentedShapes(0, 2),
+                    shapes = ListItemDefaults.segmentedShapes(0, 4),
                     title = stringRes(R.string.pref__keyboard__one_handed_mode__label),
-                    summary = stringRes(R.string.pref__keyboard__one_handed_mode__summary),
+                    summary = if (windowController == null) {
+                        stringRes(R.string.pref__keyboard__one_handed_mode__summary)
+                    } else if (compactOn) {
+                        stringRes(R.string.pref__keyboard__one_handed_mode__summary_on)
+                    } else {
+                        stringRes(R.string.pref__keyboard__one_handed_mode__summary_off)
+                    },
                     onClick = {
-                        val windowController = FlorisImeService.windowControllerOrNull()
                         if (windowController != null) {
                             windowController.actions.toggleCompactLayout()
                         } else {
@@ -202,7 +217,23 @@ fun KeyboardScreen() {
                     },
                 )
                 Preference(
-                    shapes = ListItemDefaults.segmentedShapes(1, 2),
+                    shapes = ListItemDefaults.segmentedShapes(1, 4),
+                    title = stringRes(R.string.pref__keyboard__one_handed_mode_left__label),
+                    onClick = {
+                        if (windowController != null) windowController.actions.compactLayoutToLeft()
+                        else scope.launch { interactionController.showLongToast(openKeyboardFirstMsg) }
+                    },
+                )
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(2, 4),
+                    title = stringRes(R.string.pref__keyboard__one_handed_mode_right__label),
+                    onClick = {
+                        if (windowController != null) windowController.actions.compactLayoutToRight()
+                        else scope.launch { interactionController.showLongToast(openKeyboardFirstMsg) }
+                    },
+                )
+                Preference(
+                    shapes = ListItemDefaults.segmentedShapes(3, 4),
                     title = stringRes(R.string.pref__keyboard__reset_layout__label),
                     summary = stringRes(R.string.pref__keyboard__reset_layout__summary),
                     onClick = { showResetLayoutDialog = true },
