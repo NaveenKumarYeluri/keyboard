@@ -36,6 +36,7 @@ import dev.patrickgold.florisboard.clipboardManager
 import dev.patrickgold.florisboard.ime.clipboard.ClipboardSyncBehavior
 import dev.patrickgold.florisboard.app.components.FlorisScreenNg
 import dev.patrickgold.jetpref.datastore.ui.DialogSliderPreference
+import dev.patrickgold.jetpref.datastore.model.collectAsState
 import dev.patrickgold.jetpref.datastore.ui.ExperimentalJetPrefDatastoreUi
 import dev.patrickgold.jetpref.datastore.ui.ListPreference
 import dev.patrickgold.jetpref.datastore.ui.Preference
@@ -230,11 +231,17 @@ fun ClipboardScreen() {
                     summary = stringRes(R.string.pref__clipboard__clear_primary_clip_affects_history_if_unpinned__summary),
                     enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
                 )
+                val historyEnabled by prefs.clipboard.historyEnabled.collectAsState()
+                val clearHistorySummary = if (historyEnabled) {
+                    stringRes(R.string.clip__clear_history__summary)
+                } else {
+                    stringRes(R.string.clip__clear_history__disabled_summary)
+                }
                 Preference(
                     icon = Icons.Default.Delete,
                     shapes = ListItemDefaults.segmentedShapes(9 + countOffset, count),
                     title = stringRes(R.string.clip__clear_history),
-                    summary = stringRes(R.string.clip__clear_history__summary),
+                    summary = clearHistorySummary,
                     enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
                     onClick = { showClearHistoryDialog = true },
                 )
@@ -242,7 +249,11 @@ fun ClipboardScreen() {
                     icon = Icons.Default.Delete,
                     shapes = ListItemDefaults.segmentedShapes(10 + countOffset, count),
                     title = stringRes(R.string.clip__clear_full_history),
-                    summary = stringRes(R.string.clip__clear_full_history__summary),
+                    summary = if (historyEnabled) {
+                        stringRes(R.string.clip__clear_full_history__summary)
+                    } else {
+                        stringRes(R.string.clip__clear_history__disabled_summary)
+                    },
                     enabledIf = { prefs.clipboard.historyEnabled isEqualTo true },
                     onClick = { showClearFullHistoryDialog = true },
                 )
