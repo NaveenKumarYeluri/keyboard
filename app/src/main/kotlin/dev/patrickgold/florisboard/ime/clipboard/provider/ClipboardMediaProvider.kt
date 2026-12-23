@@ -36,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.florisboard.lib.kotlin.tryOrNull
 import androidx.core.net.toUri
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Allows apps to access images and videos on the clipboard.
@@ -45,7 +46,7 @@ import androidx.core.net.toUri
  */
 class ClipboardMediaProvider : ContentProvider() {
     private var clipboardFilesDao: ClipboardFilesDao? = null
-    private val cachedFileInfos: HashMap<Long, ClipboardFileInfo> = hashMapOf()
+    private val cachedFileInfos: ConcurrentHashMap<Long, ClipboardFileInfo> = ConcurrentHashMap()
     private val ioScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     companion object {
@@ -93,6 +94,8 @@ class ClipboardMediaProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?
     ): Cursor? {
+        val match = Matcher.match(uri)
+        if (match != IMAGE_CLIP_ITEM && match != VIDEO_CLIP_ITEM) return null
         val id = tryOrNull { ContentUris.parseId(uri) } ?: return null
         if (projection != null) {
             if (projection.contains(MediaStore.Images.Media.ORIENTATION)) {
@@ -108,7 +111,8 @@ class ClipboardMediaProvider : ContentProvider() {
     override fun getType(uri: Uri): String? {
         return when (Matcher.match(uri)) {
             IMAGE_CLIP_ITEM, VIDEO_CLIP_ITEM -> {
-                cachedFileInfos.getOrDefault(ContentUris.parseId(uri), null)?.mimeTypes?.getOrNull(0)
+                val id = tryOrNull { ContentUris.parseId(uri) } ?: return null
+                cachedFileInfos[id]?.mimeTypes?.getOrNull(0)
             }
             IMAGE_CLIPS_TABLE -> "${ContentResolver.CURSOR_DIR_BASE_TYPE}/vnd.florisboard.image_clip_table"
             VIDEO_CLIPS_TABLE -> "${ContentResolver.CURSOR_DIR_BASE_TYPE}/vnd.florisboard.video_clip_table"
@@ -119,14 +123,20 @@ class ClipboardMediaProvider : ContentProvider() {
     override fun getStreamTypes(uri: Uri, mimeTypeFilter: String): Array<String>? {
         return when (Matcher.match(uri)) {
             IMAGE_CLIP_ITEM, VIDEO_CLIP_ITEM -> {
-                cachedFileInfos.getOrDefault(ContentUris.parseId(uri), null)?.mimeTypes?.toTypedArray()
+                val id = tryOrNull { ContentUris.parseId(uri) } ?: return null
+                cachedFileInfos[id]?.mimeTypes?.toTypedArray()
             }
             else -> null
         }
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val id = ContentUris.parseId(uri)
+        val match = Matcher.match(uri)
+        if (match != IMAGE_CLIP_ITEM && match != VIDEO_CLIP_ITEM) {
+            throw IllegalArgumentException("Unsupported URI: $uri")
+        }
+        val id = tryOrNull { ContentUris.parseId(uri) }
+            ?: throw IllegalArgumentException("Invalid clip ID in URI: $uri")
         val file = ClipboardFileStorage.getFileForId(context!!, id)
 
         // Nothing has permission to write anyway.
@@ -137,15 +147,17 @@ class ClipboardMediaProvider : ContentProvider() {
         when (val m = Matcher.match(uri)) {
             IMAGE_CLIPS_TABLE, VIDEO_CLIPS_TABLE -> {
                 return try {
-                    values as ContentValues
-                    val mediaUri = Uri.parse(values.getAsString(Columns.MediaUri))
+                    val safeValues = requireNotNull(values) { "ContentValues must not be null" }
+                    val mediaUriStr = requireNotNull(safeValues.getAsString(Columns.MediaUri)) { "Missing media_uri" }
+                    val mediaUri = Uri.parse(mediaUriStr)
                     // Get the orientation of the image
-                    val exifInterface = ExifInterface(context!!.contentResolver.openInputStream(mediaUri)!!)
+                    val orientation = context!!.contentResolver.openInputStream(mediaUri)?.use { stream ->
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL,
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
                     var rotation = 0
-                    val orientation = exifInterface.getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
                     when (orientation) {
                         ExifInterface.ORIENTATION_ROTATE_90 -> rotation = 90
                         ExifInterface.ORIENTATION_ROTATE_180 -> rotation = 180
@@ -153,8 +165,8 @@ class ClipboardMediaProvider : ContentProvider() {
                     }
                     val id = ClipboardFileStorage.cloneUri(context!!, mediaUri)
                     val size = ClipboardFileStorage.getFileForId(context!!, id).length()
-                    val mimeTypes = values.getAsString(Columns.MimeTypes).split(",")
-                    val displayName = values.getAsString(OpenableColumns.DISPLAY_NAME)
+                    val mimeTypes = safeValues.getAsString(Columns.MimeTypes)?.split(",").orEmpty()
+                    val displayName = safeValues.getAsString(OpenableColumns.DISPLAY_NAME)
                     val fileInfo = ClipboardFileInfo(id, displayName, size, rotation, mimeTypes)
                     cachedFileInfos[id] = fileInfo
                     ioScope.launch {

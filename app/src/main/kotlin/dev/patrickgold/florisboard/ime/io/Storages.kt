@@ -21,7 +21,9 @@ import kotlinx.serialization.StringFormat
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okio.Buffer
 import okio.IOException
+import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.openZip
@@ -29,6 +31,11 @@ import okio.sink
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.uuid.Uuid
+
+private const val MAX_UNZIP_ENTRIES = 10_000
+private const val MAX_UNZIP_FILE_BYTES = 128L * 1024 * 1024 // 128 MiB
+private const val MAX_UNZIP_TOTAL_BYTES = 512L * 1024 * 1024 // 512 MiB
+private const val UNZIP_COPY_BUFFER_BYTES = 8L * 1024
 
 fun Storage.readText(
     ref: FlorisRef,
@@ -92,20 +99,61 @@ fun Storage.deleteAllWorkspaces() {
     deleteContents(WORKSPACES_BASE_REF)
 }
 
+private fun resolveZipTarget(normalizedDst: Path, entry: Path): Path {
+    val rawRel = entry.toString().removePrefix("/")
+    if (rawRel.isEmpty() || rawRel == ".") return normalizedDst
+    val entryRel = rawRel.toPath()
+    if (entryRel.isAbsolute || entryRel.segments.any { it == ".." }) {
+        throw IOException("unsafe zip entry path: '$entry'")
+    }
+    val target = (normalizedDst / entryRel).normalized()
+    val dstSegments = normalizedDst.segments
+    val targetSegments = target.segments
+    if (target.isAbsolute != normalizedDst.isAbsolute ||
+        targetSegments.size < dstSegments.size ||
+        targetSegments.subList(0, dstSegments.size) != dstSegments
+    ) {
+        throw IOException("zip entry escapes target directory: '$entry'")
+    }
+    return target
+}
+
 fun Storage.unzip(srcRef: FlorisRef, dstRef: FlorisRef) {
     val (srcFs, srcPath) = resolve(srcRef)
     val (dstFs, dstPath) = resolve(dstRef)
-    dstFs.createDirectories(dstPath)
+    val normalizedDst = dstPath.normalized()
+    dstFs.createDirectories(normalizedDst)
     val zipFs = srcFs.openZip(srcPath)
+    var entryCount = 0
+    var totalBytes = 0L
+    val copyBuffer = Buffer()
     for (entry in zipFs.listRecursively(".".toPath())) {
-        val entryRel = entry.toString().removePrefix("/").toPath()
+        entryCount += 1
+        if (entryCount > MAX_UNZIP_ENTRIES) {
+            throw IOException("zip archive exceeds maximum entry count ($MAX_UNZIP_ENTRIES)")
+        }
+        val targetPath = resolveZipTarget(normalizedDst, entry)
         val meta = zipFs.metadata(entry)
         if (meta.isDirectory) {
-            dstFs.createDirectories(dstPath / entryRel)
+            dstFs.createDirectories(targetPath)
         } else if (meta.isRegularFile) {
+            targetPath.parent?.let { dstFs.createDirectories(it) }
+            var entryBytes = 0L
             zipFs.source(entry).use { source ->
-                dstFs.sink(dstPath / entryRel).buffer().use { sink ->
-                    sink.writeAll(source)
+                dstFs.sink(targetPath).buffer().use { sink ->
+                    while (true) {
+                        val read = source.read(copyBuffer, UNZIP_COPY_BUFFER_BYTES)
+                        if (read == -1L) break
+                        entryBytes += read
+                        totalBytes += read
+                        if (entryBytes > MAX_UNZIP_FILE_BYTES) {
+                            throw IOException("zip entry exceeds maximum file size: '$entry'")
+                        }
+                        if (totalBytes > MAX_UNZIP_TOTAL_BYTES) {
+                            throw IOException("zip archive exceeds maximum extracted size ($MAX_UNZIP_TOTAL_BYTES bytes)")
+                        }
+                        sink.write(copyBuffer, read)
+                    }
                 }
             }
         } else {

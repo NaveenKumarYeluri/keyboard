@@ -17,12 +17,15 @@
 package dev.patrickgold.florisboard.ime.clipboard
 
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
+import kotlin.math.max
+import kotlin.math.roundToInt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -114,23 +117,55 @@ class FlorisCopyToClipboardActivity : ComponentActivity() {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM)
             }
 
-        if (uri == null) {
+        if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT) {
             error = CopyToClipboardError.TYPE_NOT_SUPPORTED_ERROR
             return
         }
         bitmap = uriToBitmap(uri)
-    }
-
-    private fun uriToBitmap(uri: Uri): Bitmap {
+        if (bitmap == null) {
+            error = CopyToClipboardError.UNKNOWN_ERROR
+            return
+        }
         val clip = ClipData.newUri(contentResolver, "image", uri)
         clipboardManager.setPrimaryClip(clip)
-        return if (AndroidVersion.ATLEAST_API28_P) {
-            val source = ImageDecoder.createSource(contentResolver, uri)
-            ImageDecoder.decodeBitmap(source)
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Images.Media.getBitmap(contentResolver, uri)
+    }
+
+    private fun uriToBitmap(uri: Uri): Bitmap? {
+        return try {
+            if (AndroidVersion.ATLEAST_API28_P) {
+                val source = ImageDecoder.createSource(contentResolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val maxDim = max(info.size.width, info.size.height)
+                    if (maxDim > MAX_PREVIEW_IMAGE_DIMENSION) {
+                        val scale = MAX_PREVIEW_IMAGE_DIMENSION.toFloat() / maxDim.toFloat()
+                        decoder.setTargetSize(
+                            (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                            (info.size.height * scale).roundToInt().coerceAtLeast(1),
+                        )
+                    }
+                }
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, bounds)
+                }
+                var sampleSize = 1
+                val maxDim = max(bounds.outWidth, bounds.outHeight)
+                while (maxDim / sampleSize > MAX_PREVIEW_IMAGE_DIMENSION) {
+                    sampleSize *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, opts)
+                }
+            }
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    companion object {
+        private const val MAX_PREVIEW_IMAGE_DIMENSION = 2048
     }
 
     @Composable

@@ -16,6 +16,7 @@
 
 package dev.patrickgold.florisboard.app
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -225,11 +226,13 @@ class FlorisAppActivity : ComponentActivity() {
                     navController.handleDeepLink(intent)
                 } else {
                     val uri = if (intent.action == Intent.ACTION_VIEW) {
-                        intent.data!!
+                        intent.data
                     } else {
-                        intent.clipData!!.getItemAt(0).uri
+                        intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
                     }
-                    navController.navigate(Routes.Ext.Import(ExtensionImportScreenType.EXT_ANY, givenUriStr = uri.toString()))
+                    if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                        navController.navigate(Routes.Ext.Import(ExtensionImportScreenType.EXT_ANY, givenUriStr = uri.toString()))
+                    }
                 }
             }
             intentToBeHandled = null

@@ -69,8 +69,10 @@ object ClipboardFileStorage {
      * @param file the file to be inserted
      */
     fun insertFileFromBackupIfNotExisting(context: Context, file: FsFile) {
-        if (!context.clipboardFilesDir.subFile(file.name).isFile) {
-            file.copyTo(context.clipboardFilesDir.subFile(file.name), overwrite = false)
+        if (file.name.toLongOrNull() == null) return
+        val dst = context.clipboardFilesDir.subFile(file.name)
+        if (!dst.isFile) {
+            file.copyTo(dst, overwrite = false)
         }
     }
 
