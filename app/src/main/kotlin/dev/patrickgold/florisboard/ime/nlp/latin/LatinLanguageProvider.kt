@@ -76,8 +76,53 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
         private const val DICT_ASSET_PATH = "ime/dict"
 
+        private const val MAX_PLACE_PREFIX_CANDIDATES = 2
+        private const val MIN_PLACE_PREFIX_LENGTH = 3
+
+        // Unambiguous English contractions offered as high-ranked manual suggestions (never
+        // auto-committed). Intentionally excludes ambiguous forms like "ill", "id", "were", "its".
+        private val ENGLISH_CONTRACTIONS = mapOf(
+            "im" to "I'm",
+            "ive" to "I've",
+            "dont" to "don't",
+            "cant" to "can't",
+            "wont" to "won't",
+            "didnt" to "didn't",
+            "doesnt" to "doesn't",
+            "isnt" to "isn't",
+            "arent" to "aren't",
+            "wasnt" to "wasn't",
+            "werent" to "weren't",
+            "hasnt" to "hasn't",
+            "havent" to "haven't",
+            "hadnt" to "hadn't",
+            "shouldnt" to "shouldn't",
+            "wouldnt" to "wouldn't",
+            "couldnt" to "couldn't",
+            "youre" to "you're",
+            "youve" to "you've",
+            "youll" to "you'll",
+            "youd" to "you'd",
+            "theyre" to "they're",
+            "theyve" to "they've",
+            "theyll" to "they'll",
+            "theyd" to "they'd",
+            "weve" to "we've",
+            "whats" to "what's",
+            "thats" to "that's",
+            "heres" to "here's",
+            "theres" to "there's",
+            "wheres" to "where's",
+            "whos" to "who's",
+            "lets" to "let's",
+            "aint" to "ain't",
+            "shes" to "she's",
+        )
+
         private val DEFAULT_DICTIONARY = Dictionary(emptyMap(), 255)
     }
+
+    private data class PlaceEntry(val name: String, val lower: String)
 
     private val appContext by context.appContext()
 
@@ -177,8 +222,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val index = getAliasIndex(locale.language)
         for (alias in index.byWord[word].orEmpty()) {
             if (alias.startsWith(typed) || typed.startsWith(alias)) return true
-            val sharedPrefix = alias.zip(typed).takeWhile { (a, b) -> a == b }.size
-            if (sharedPrefix >= 6) return true
+            if (sharedPrefixLength(alias, typed) >= 6) return true
         }
         return false
     }
@@ -211,6 +255,14 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             .replace("uu", "u")
             .replace("ou", "u")
         add(folded)
+        // Common Telugu/Tenglish spelling variants: w<->v, ai<->ay, trailing ey->e.
+        if ('w' in base) {
+            add(base.replace('w', 'v'))
+            add(folded.replace('w', 'v'))
+        }
+        if ("ai" in base) add(base.replace("ai", "ay"))
+        if ("ay" in base) add(base.replace("ay", "ai"))
+        if (base.endsWith("ey") && base.length > 2) add(base.dropLast(1))
         if (base.startsWith("vu")) add("u" + base.drop(2))
         if (folded.startsWith("vu")) add("u" + folded.drop(2))
         if (base.startsWith("vo")) add("o" + base.drop(2))
@@ -224,6 +276,15 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if ("thunn" in base) add(base.replace("thunn", "tunn"))
         if ("dunn" in base) add(base.replace("dunn", "tunn"))
         if ("tunn" in base) { add(base.replace("tunn", "thunn")); add(base.replace("tunn", "dunn")) }
+        // Fallback unaspirated form for common aspirated/unaspirated confusion (e.g. "bhagunna"/"bagunna").
+        val unaspirated = folded
+            .replace("bh", "b")
+            .replace("dh", "d")
+            .replace("gh", "g")
+            .replace("kh", "k")
+            .replace("ph", "p")
+            .replace("th", "t")
+        add(unaspirated)
         return out.toList()
     }
 
@@ -336,6 +397,12 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             candidates["i"] = maxOf(candidates.getOrDefault("i", 0.0), 0.99)
             autoCommitCorrections.add("i")
         }
+        // Unambiguous English contractions (e.g. "dont" -> "don't", "im" -> "I'm") as manual suggestions.
+        val contractionDisplay = if (locale.language == "en") ENGLISH_CONTRACTIONS[composingWord] else null
+        if (contractionDisplay != null) {
+            val key = contractionDisplay.lowercase(locale)
+            candidates[key] = maxOf(candidates.getOrDefault(key, 0.0), 0.985)
+        }
 
         val isLatinInput = composingWord.all { it in 'a'..'z' || it == '\'' }
         val dictionaryIsLatin = dictionary.words.keys.firstOrNull()?.firstOrNull()?.let { it in 'a'..'z' } ?: true
@@ -439,19 +506,26 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             candidates.getOrPut(composingWord) { 0.94 }
         }
 
+        // Integrate place names by confidence instead of unconditionally taking the top slots.
+        val displayByLower = mutableMapOf<String, String>()
+        for (place in placeSuggestions) {
+            val text = place.text.toString()
+            val key = text.lowercase(locale)
+            displayByLower.putIfAbsent(key, text)
+            candidates[key] = maxOf(candidates.getOrDefault(key, 0.0), place.confidence)
+        }
+
         buildList {
             val seen = mutableSetOf<String>()
-            for (place in placeSuggestions) {
-                val key = place.text.toString().lowercase(locale)
-                if (seen.add(key)) add(place)
-            }
             val ranked = candidates.entries
                 .sortedByDescending { it.value }
                 .map { (word, confidence) ->
-                    val displayText = if (locale.language == "en" && composingWord == "i" && word == "i") {
-                        "I"
-                    } else {
-                        adaptCase(word, rawCompositionText)
+                    val displayText = when {
+                        locale.language == "en" && composingWord == "i" && word == "i" -> "I"
+                        contractionDisplay != null && word == contractionDisplay.lowercase(locale) ->
+                            adaptContractionCase(contractionDisplay, rawCompositionText)
+                        word in displayByLower -> displayByLower.getValue(word)
+                        else -> adaptCase(word, rawCompositionText)
                     }
                     WordSuggestionCandidate(
                         text = displayText,
@@ -716,41 +790,80 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         return 1.0 / (1.0 + 0.05 * lengthDelta * lengthDelta)
     }
 
-    private fun loadIndiaPlaceNames(): List<String> {
+    private fun loadIndiaPlaceNames(): List<PlaceEntry> {
         return runCatching {
             val raw = appContext.assets.readText(INDIA_PLACES_ASSET)
             Json.decodeFromString(ListSerializer(String.serializer()), raw)
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinctBy { it.lowercase() }
+                .map { PlaceEntry(name = it, lower = it.lowercase()) }
         }.getOrDefault(emptyList())
     }
 
     private fun suggestIndiaPlaces(query: String, maxCount: Int): List<SuggestionCandidate> {
         val q = query.trim().lowercase()
-        if (q.length < 2 || placeNames.isEmpty()) return emptyList()
-        val limit = maxCount.coerceAtMost(8)
-        val starts = ArrayList<String>(limit)
-        val contains = ArrayList<String>(limit)
-        for (name in placeNames) {
-            val lower = name.lowercase()
+        if (q.length < 2 || placeNames.isEmpty() || maxCount <= 0) return emptyList()
+        val prefixLimit = minOf(maxCount, MAX_PLACE_PREFIX_CANDIDATES)
+        var exactMatch: String? = null
+        val starts = ArrayList<String>(prefixLimit)
+        val contains = ArrayList<String>(prefixLimit)
+        for (entry in placeNames) {
+            val lower = entry.lower
             when {
-                lower == q -> starts.add(0, name)
-                lower.startsWith(q) -> if (starts.size < limit) starts.add(name)
-                q.length >= 3 && lower.contains(" $q") -> if (contains.size < limit) contains.add(name)
+                lower == q -> exactMatch = entry.name
+                q.length >= MIN_PLACE_PREFIX_LENGTH && lower.startsWith(q) ->
+                    if (starts.size < prefixLimit) starts.add(entry.name)
+                q.length >= MIN_PLACE_PREFIX_LENGTH && lower.contains(" $q") ->
+                    if (contains.size < prefixLimit) contains.add(entry.name)
             }
-            if (starts.size >= limit) break
+            if (exactMatch != null && starts.size >= prefixLimit) break
         }
-        val out = linkedSetOf<String>()
-        out.addAll(starts)
-        if (out.size < limit) out.addAll(contains)
-        return out.take(limit).mapIndexed { index, name ->
-            WordSuggestionCandidate(
-                text = name,
-                confidence = (0.99 - index * 0.01).coerceAtLeast(0.90),
-                isEligibleForAutoCommit = false,
-                sourceProvider = this,
+        val out = mutableListOf<SuggestionCandidate>()
+        if (exactMatch != null) {
+            out.add(
+                WordSuggestionCandidate(
+                    text = exactMatch,
+                    confidence = 0.97,
+                    isEligibleForAutoCommit = false,
+                    sourceProvider = this,
+                )
             )
+        }
+        var prefixAdded = 0
+        for (name in starts) {
+            if (name == exactMatch) continue
+            if (prefixAdded >= prefixLimit || out.size >= maxCount) break
+            out.add(
+                WordSuggestionCandidate(
+                    text = name,
+                    confidence = (0.86 - prefixAdded * 0.02).coerceAtLeast(0.80),
+                    isEligibleForAutoCommit = false,
+                    sourceProvider = this,
+                )
+            )
+            prefixAdded++
+        }
+        for (name in contains) {
+            if (name == exactMatch || prefixAdded >= prefixLimit || out.size >= maxCount) break
+            out.add(
+                WordSuggestionCandidate(
+                    text = name,
+                    confidence = (0.82 - prefixAdded * 0.02).coerceAtLeast(0.76),
+                    isEligibleForAutoCommit = false,
+                    sourceProvider = this,
+                )
+            )
+            prefixAdded++
+        }
+        return out
+    }
+
+    private fun adaptContractionCase(canonical: String, typed: String): String {
+        return when {
+            typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() } -> canonical.uppercase()
+            typed.firstOrNull()?.isUpperCase() == true -> canonical.replaceFirstChar { it.uppercaseChar() }
+            else -> canonical
         }
     }
 
