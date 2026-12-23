@@ -1,0 +1,63 @@
+# AGENTS.md (Keyboard / personal FlorisBoard fork)
+
+Read this first. Keep changes minimal, local, and consistent with existing patterns.
+
+## Project facts (do not guess)
+- Personal offline Android keyboard fork of FlorisBoard (`v0.6.0-alpha02` snapshot). Not published.
+- Repo: `NaveenKumarYeluri/keyboard`, branch `main`. App name **Keyboard**, appId `com.personal.keyboard`.
+- Version source: `gradle.properties` (`projectVersionCode`, `projectVersionName`). Current: `2` / `1.1.0`.
+- Kotlin packages stay `dev.patrickgold.florisboard.*` (do not rename). Asset extension namespace `org.florisboard.*` unchanged.
+- License: Apache-2.0. Preserve upstream copyright headers.
+
+## Hard rules
+- **Offline/privacy-first**: no `INTERNET` permission, no network calls, no telemetry/crash reporting/update checks, no typed-text upload/cloud LLM. All NLP/suggestions/glide/spell/emoji are on-device.
+- **Build/install only via GitHub Actions** (`.github/workflows/android.yml`, push/dispatch on `main`). Download/install Actions artifact `keyboard-release-apk`. **Do not poll CI**; inspect logs only after a reported failure.
+- **Signing is fixed**: workflow uses cached keystore `personal-signing-keystore-v1`. Never generate/replace signing key; missing cache must fail (signature mismatch breaks updates).
+- **One commit per bug/feature**. Push to `main` only when requested/appropriate. Do not commit local junk (`*.log`, `androguard.db` are ignored).
+- **No local Android SDK/Gradle build/device** in this environment; verify by code inspection + user testing Actions artifact (Telegram Saved Messages; Joplin for delete issue). Avoid WhatsApp.
+
+## Where to change code
+- `app/src/main/kotlin/dev/patrickgold/florisboard/`
+  - `ime/keyboard3/` - active K3 keyboard runtime/UI. `ImeController.kt` is the main input/edit/suggestion action handler.
+  - `ime/nlp/` - suggestion/spelling providers. `NlpManager.kt` orchestrates candidates; `latin/` word/emoji providers; `ai/` offline n-gram.
+  - `ime/dictionary/` - `UserDictionary.kt` (local user words/personal data), `DictionaryManager.kt`.
+  - `ime/window/` - keyboard window/size/one-handed/floating layout behavior (`ImeWindowController.kt`).
+  - `ime/clipboard/` - clipboard manager/history.
+  - `app/AppPrefs.kt` - JetPref model/defaults/migrations; add new prefs here and wire through settings + runtime.
+  - `app/settings/` - Compose settings screens (`typing/`, `keyboard/`, `clipboard/`, `dictionary/`, `smartbar/`, `gestures/`, etc.).
+  - `FlorisImeService.kt` / `FlorisApplication.kt` - service/app entry points.
+- `app/src/main/assets/ime/dict/` - bundled offline dictionaries/word lists (e.g. `en_in_places.json`).
+- `app/src/main/res/values/strings.xml` - user-facing strings.
+- `app/src/main/AndroidManifest.xml` - permissions/components (keep minimal; `READ_CONTACTS` is optional/user-enabled only).
+
+## Project-specific behavior constraints
+- Keep `ABC`, `?123`, `=\<` labels capped at 18sp and spacebar label capped at 12sp.
+- Spacebar gestures/long-press actions must work; long-press spacebar opens IME picker; long-press globe/fn opens in-keyboard subtype picker.
+- Backspace: native deletion; avoid K3 whole-context composing rewrites. Composing disabled for Mozilla/Fennec, Joplin, Bing/WebView fields, `WEB_EDIT_TEXT`, `WEB_EMAIL_ADDRESS`, `WEB_PASSWORD`. Joplin long-press backspace uses Compose-safe DEL/resync path.
+- Glide is fully offline (bundled dicts + user dict), `prefs.glide.enabled=true` by default. Legacy FlorisBoard gesture/glide code may remain commented reference.
+- Settings must survive signature-mismatch restore where possible; keep preference definitions for backup/export compatibility even when hiding nonworking menus.
+- Suggestions/personal data: local-only. Personal-data suggestions opt-in (`prefs.suggestion.allowPersonalDataSuggestions`, default OFF). Contacts suggestions require personal-data opt-in + contacts toggle + `READ_CONTACTS`; request Contacts permission only for contacts toggle. Email saving to personal dict is opt-in (`prefs.suggestion.learnEnteredEmails`).
+- Themes: Indian names/small color icons; Chandan distinct from Chandra; white-based theme keeps highlighted Enter/Send.
+
+## Fast workflow for AI agents
+1. Identify the exact user-visible symptom/feature and the owning layer (settings UI, pref, controller/runtime, NLP/dictionary, assets).
+2. `rg` for the relevant pref/key/string/action name; read only the touched files.
+3. Make the smallest patch; reuse existing prefs/patterns/migrations.
+4. Update strings/prefs/migrations when adding settings or persisted values.
+5. Run focused checks possible without Android SDK (e.g. `git diff --check`, targeted `rg`/file review). Do not claim APK built/tested locally.
+6. Commit one logical change with a clear message; report commit hash and which Actions artifact to test.
+7. For bug fixes, state root cause, files changed, and user verification steps.
+
+## Useful ripgrep entry points
+- Pref: `rg -n "allowPersonalDataSuggestions|learnEnteredEmails|useContacts|doubleSpacePeriod" app/src/main/kotlin`
+- Input actions: `rg -n "deletePrecisely|commitText|performEnter|onSmartbar" app/src/main/kotlin/dev/patrickgold/florisboard/ime/keyboard3`
+- Suggestions: `rg -n "suggest|ClipboardSuggestionCandidate|personal data|contacts" app/src/main/kotlin/dev/patrickgold/florisboard/ime/nlp`
+- Settings screen: `rg -n "KeyboardScreen|TypingScreen|ClipboardScreen|UserDictionaryScreen" app/src/main/kotlin/dev/patrickgold/florisboard/app/settings`
+- CI/signing: `cat .github/workflows/android.yml`
+
+## Do not
+- Add network/analytics dependencies or permissions.
+- Poll GitHub Actions.
+- Reformat unrelated files or rename packages/appId.
+- Remove pref keys needed for backup compatibility without migration-safe replacement.
+- Copy proprietary Desh keyboard assets/models/data or reverse-engineer it (black-box behavior comparison only).
