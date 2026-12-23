@@ -37,6 +37,15 @@ Read this first. Keep changes minimal, local, and consistent with existing patte
 - Glide is fully offline (bundled dicts + user dict), `prefs.glide.enabled=true` by default. Legacy FlorisBoard gesture/glide code may remain commented reference.
 - Settings must survive signature-mismatch restore where possible; keep preference definitions for backup/export compatibility even when hiding nonworking menus.
 - Suggestions/personal data: local-only. Personal-data suggestions opt-in (`prefs.suggestion.allowPersonalDataSuggestions`, default OFF). Contacts suggestions require personal-data opt-in + contacts toggle + `READ_CONTACTS`; request Contacts permission only for contacts toggle. Email saving to personal dict is opt-in (`prefs.suggestion.learnEnteredEmails`).
+- English & Telugu suggestions (`LatinLanguageProvider.kt`):
+  - `en_in_places.json` uses precomputed `PlaceEntry(name, lower)` and competes by confidence inside `candidates` (exact match `0.97` at length >= 2; up to 2 prefix/word-boundary matches at length >= 3 scored `0.86`..`0.76`) instead of forcing up to 8 places ahead of dictionary/Telugu words.
+  - English unambiguous contractions (`ENGLISH_CONTRACTIONS`: `dont`->`don't`, `im`->`I'm`, etc., excluding ambiguous forms like `ill`/`id`/`were`/`its`) are offered as manual suggestions (`0.985`, never auto-committed) with case adaptation.
+  - Telugu phonetic `aliasLookupKeys()` preserves exact input at index 0 (`0.995` boost), then adds folded vowels, `w`->`v`, `ai`<->`ay`, trailing `ey`->`e`, existing `vu`/`vo`/`iy`/ending/progressive variants, and an unaspirated fallback (`bh`/`dh`/`gh`/`kh`/`ph`/`th`).
+  - `NlpManager.kt` precompiles `WHITESPACE_REGEX`, `PERSONAL_TOKEN_REGEX`, `PERSONAL_HANDLE_REGEX` and hoists contact query constants (`CONTACT_PROJECTION`, `CONTACT_SELECTION`, `CONTACT_SORT`, `CONTACT_DATA_MIMES`) out of cursor loops.
+- Security invariants:
+  - `Storage.unzip` (`ime/io/Storages.kt`) normalizes paths to block Zip Slip (`..`/absolute/escape) and enforces streaming Zip Bomb caps (`10,000` entries, `128 MiB`/file, `512 MiB` total).
+  - `ClipboardMediaProvider` uses `ConcurrentHashMap`, validates URI matcher/IDs, closes EXIF streams; `ClipboardFileStorage.insertFileFromBackupIfNotExisting` only accepts numeric filenames.
+  - `FlorisCopyToClipboardActivity` and `FlorisAppActivity` extension imports accept `content://` URIs only; shared image preview decodes are capped at `2048px` and copied to clipboard only after decode succeeds.
 - Themes: Indian names/small color icons; Chandan distinct from Chandra; white-based theme keeps highlighted Enter/Send.
 
 ## Fast workflow for AI agents
