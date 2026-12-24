@@ -302,9 +302,14 @@ class PointerTracker(
         val doubleTapTimeout = timingOptions.doubleTapTimeout
 
         val peekLayerId = downKey.attrs.layerId
+        val editorInfo = imeController.snapshotState().editor.info
         val isDeleteSwipeKey = downKey.attrs.output == ImeActions.Backspace &&
             deleteSwipeAction.supportsDeleteSwipe() &&
-            !imeController.snapshotState().editor.info.isRawInputEditor
+            !editorInfo.isRawInputEditor &&
+            // Joplin/CodeMirror exposes unreliable relative selection offsets over InputConnection;
+            // keep backspace strictly on native DEL repeat there so setSelection cannot jump to an
+            // unrelated earlier sentence.
+            !imeController.isJoplinEditor(editorInfo)
         val isSpaceBarKey = downKey.isSpaceKey()
         if (peekLayerId != null) {
             // this is a peek key action
@@ -504,6 +509,10 @@ class PointerTracker(
                 }
             }
             if (activeDeleteSwipe != null) {
+                if (trackedPointer.repeatEmitted) {
+                    activeDeleteSwipe = null
+                    return@let
+                }
                 updateDeleteSwipe(move)
                 return@let
             }
@@ -834,9 +843,9 @@ class PointerTracker(
                     imeController.updateState { updateSelectionFromGesture(selection) }
                 }
             }
-        } else {
-            // Swiped back to the origin: restore the original selection and delete nothing.
-            swipe.baseSelection?.let { base ->
+        } else if (swipe.active) {
+            // Only restore the original selection if the user actually entered a delete swipe.
+            swipe.baseSelection.let { base ->
                 imeController.updateState { updateSelectionFromGesture(base) }
             }
         }
@@ -864,7 +873,7 @@ class PointerTracker(
             // On fast swipes the final coordinates often arrive only with the UP event. Feed them
             // into the gesture calculation first, otherwise the last part of the travel is lost.
             if (!up.pressed) {
-                if (activeDeleteSwipe != null) {
+                if (activeDeleteSwipe != null && !pointerAtUp.repeatEmitted) {
                     updateDeleteSwipe(up, force = true)
                 } else if (activeSpaceBarSwipe != null) {
                     updateSpaceBarSwipe(pointerAtUp, up)
@@ -875,7 +884,7 @@ class PointerTracker(
             val trackedPointer = trackedOutputPointer.value?.takeIf { it.id == up.id } ?: pointerAtUp
             trackedPointer.longPress.extendedJob?.cancel()
             trackedPointer.repeatJob?.cancel()
-            val deleteSwipe = activeDeleteSwipe
+            val deleteSwipe = if (trackedPointer.repeatEmitted) null else activeDeleteSwipe
             val spaceBarSwipe = activeSpaceBarSwipe
             val glide = activeGlide
             val glideSequence = if (glide != null && glide.active) {

@@ -93,12 +93,25 @@ open class ImeEditor(
     /**
      * Returns the current selection in absolute editor coordinates. The position is derived from
      * the text before the selection, which works across editors and does not depend on the cursor
-     * anchor callback being delivered.
+     * anchor callback being delivered. If the prefix reaches [SELECTION_LOOKBACK], fall back to
+     * [ExtractedText] rather than returning a clamped offset that would jump `setSelection` to an
+     * unrelated earlier sentence.
      */
     fun getSelectionRange(): EditorSelection? {
         val ic = ic.get() ?: return null
         val textBefore = ic.getTextBeforeCursor(SELECTION_LOOKBACK, 0)?.toString() ?: return null
         val textSelected = ic.getSelectedText(0)?.toString() ?: ""
+        if (textBefore.length >= SELECTION_LOOKBACK) {
+            val request = ExtractedTextRequest().apply {
+                hintMaxLines = Int.MAX_VALUE
+                hintMaxChars = SELECT_ALL_LOOKBACK
+            }
+            val extracted = ic.getExtractedText(request, 0) ?: return null
+            if (extracted.selectionStart < 0 || extracted.selectionEnd < extracted.selectionStart) {
+                return null
+            }
+            return EditorSelection(extracted.selectionStart, extracted.selectionEnd)
+        }
         val start = textBefore.length
         return EditorSelection(start, start + textSelected.length)
     }

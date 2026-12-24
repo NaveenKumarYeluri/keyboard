@@ -395,12 +395,16 @@ class ImeController(
      * resurrects the character. In Bing this looked like one backspace doing nothing, so after
      * deleting "sen" from "crimsen" and typing "s" the field ended up as "crimss".
      */
+    internal fun isJoplinEditor(info: FlorisEditorInfo): Boolean {
+        val packageName = info.packageName.orEmpty()
+        return packageName.startsWith("net.cozic.joplin") || packageName.contains("joplin")
+    }
+
     private fun shouldDisableComposingForEditor(info: FlorisEditorInfo): Boolean {
         val packageName = info.packageName.orEmpty()
         if (packageName.startsWith("org.mozilla.") ||
             packageName.contains("fennec") ||
-            packageName.startsWith("net.cozic.joplin") ||
-            packageName.contains("joplin") ||
+            isJoplinEditor(info) ||
             packageName.startsWith("com.microsoft.bing")
         ) {
             return true
@@ -949,8 +953,7 @@ class ImeController(
                 val packageName = editor.info.packageName.orEmpty()
                 val useComposeBackspace = editor.info.isLikelyComposeTextField ||
                     packageName == "com.google.android.apps.tasks" ||
-                    packageName.startsWith("net.cozic.joplin") ||
-                    packageName.contains("joplin")
+                    isJoplinEditor(editor.info)
                 if (useComposeBackspace) {
                     val beforeBackspace = state.content.surroundingText
                     val beforeSelection = state.content.selection
