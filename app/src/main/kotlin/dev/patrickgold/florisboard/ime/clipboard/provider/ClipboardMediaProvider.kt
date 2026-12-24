@@ -98,11 +98,11 @@ class ClipboardMediaProvider : ContentProvider() {
         if (match != IMAGE_CLIP_ITEM && match != VIDEO_CLIP_ITEM) return null
         val id = tryOrNull { ContentUris.parseId(uri) } ?: return null
         if (projection != null) {
-            if (projection.contains(MediaStore.Images.Media.ORIENTATION)) {
+            return if (projection.contains(MediaStore.Images.Media.ORIENTATION)) {
                 clipboardFilesDao?.getCursorByIdWithColumns(id, MediaStore.Images.Media.ORIENTATION)
             } else {
                 //Return null if the projection query is invalid
-                return null
+                null
             }
         }
         return clipboardFilesDao?.getCursorById(id)
