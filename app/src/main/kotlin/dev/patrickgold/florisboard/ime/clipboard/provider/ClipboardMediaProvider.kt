@@ -150,6 +150,9 @@ class ClipboardMediaProvider : ContentProvider() {
                     val safeValues = requireNotNull(values) { "ContentValues must not be null" }
                     val mediaUriStr = requireNotNull(safeValues.getAsString(Columns.MediaUri)) { "Missing media_uri" }
                     val mediaUri = Uri.parse(mediaUriStr)
+                    require(mediaUri.scheme == ContentResolver.SCHEME_CONTENT) {
+                        "Unsupported media URI scheme: ${mediaUri.scheme}"
+                    }
                     // Get the orientation of the image
                     val orientation = context!!.contentResolver.openInputStream(mediaUri)?.use { stream ->
                         ExifInterface(stream).getAttributeInt(

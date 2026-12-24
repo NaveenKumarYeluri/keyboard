@@ -196,7 +196,7 @@ class NlpManager(context: Context) {
             followingWords = followingWords,
             maxSuggestionCount = maxSuggestionCount,
             allowPossiblyOffensive = !prefs.suggestion.blockPossiblyOffensive.get(),
-            isPrivateSession = false// TODO keyboardManager.activeState.isIncognitoMode,
+            isPrivateSession = imeController.snapshotState().flags.isIncognitoMode,
         )
     }
 
@@ -228,6 +228,7 @@ class NlpManager(context: Context) {
      */
     suspend fun suggest(subtype: Subtype, content: K3Content) {
         val reqTime = SystemClock.uptimeMillis()
+        val isPrivateSession = imeController.snapshotState().flags.isIncognitoMode
         val emojiSuggestions = when {
             prefs.emoji.suggestionEnabled.get() -> {
                 emojiSuggestionProvider.suggest(
@@ -235,7 +236,7 @@ class NlpManager(context: Context) {
                     content = content,
                     maxCandidateCount = prefs.emoji.suggestionCandidateMaxCount.get(),
                     allowPossiblyOffensive = !prefs.suggestion.blockPossiblyOffensive.get(),
-                    isPrivateSession = false // TODO keyboardManager.activeState.isIncognitoMode,
+                    isPrivateSession = isPrivateSession,
                 )
             }
             else -> emptyList()
@@ -250,7 +251,7 @@ class NlpManager(context: Context) {
                     content = content,
                     maxCandidateCount = DEFAULT_MAX_CANDIDATE_COUNT,
                     allowPossiblyOffensive = !prefs.suggestion.blockPossiblyOffensive.get(),
-                    isPrivateSession = false // TODO keyboardManager.activeState.isIncognitoMode,
+                    isPrivateSession = isPrivateSession,
                 )
             }
         }
@@ -336,12 +337,13 @@ class NlpManager(context: Context) {
         runBlocking {
             val candidates = when {
                 isSuggestionOn() -> {
+                    val currentState = imeController.snapshotState()
                     val clipboardSuggestions = clipboardSuggestionProvider.suggest(
                         subtype = Subtype.DEFAULT,
-                        content = imeController.snapshotState().content,
+                        content = currentState.content,
                         maxCandidateCount = 8,
                         allowPossiblyOffensive = !prefs.suggestion.blockPossiblyOffensive.get(),
-                        isPrivateSession = false // TODO keyboardManager.activeState.isIncognitoMode,
+                        isPrivateSession = currentState.flags.isIncognitoMode,
                     )
                     val nlpSuggestions = buildList {
                         internalSuggestionsGuard.withLock {

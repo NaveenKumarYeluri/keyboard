@@ -149,18 +149,28 @@ object Devtools {
         }
     }
 
+    private const val MAX_LOGCAT_LINES = 500
+
     fun generateLogcatDump(withTitle: Boolean = true): String {
         return buildString {
             if (withTitle) appendLine("======= LOGCAT =======")
+            var process: Process? = null
             try {
-                val process = Runtime.getRuntime().exec("logcat -d")
-                val bufferedReader = BufferedReader(InputStreamReader(process.inputStream))
-                var line: String?
-                while (bufferedReader.readLine().also { line = it } != null) {
-                    appendLine(line)
+                process = ProcessBuilder("logcat", "-d", "-t", MAX_LOGCAT_LINES.toString())
+                    .redirectErrorStream(true)
+                    .start()
+                BufferedReader(InputStreamReader(process.inputStream)).use { bufferedReader ->
+                    var count = 0
+                    while (count < MAX_LOGCAT_LINES) {
+                        val line = bufferedReader.readLine() ?: break
+                        appendLine(line)
+                        count++
+                    }
                 }
             } catch (_: IOException) {
                 appendLine("Failed to retrieve.")
+            } finally {
+                process?.destroy()
             }
         }
     }
