@@ -227,7 +227,7 @@ fun rememberAndroidInteractionController(
     val audioManager = context.systemServiceOrNull(AudioManager::class)
     val scope = rememberCoroutineScope()
 
-    val systemTimingOptionsFlow = MutableStateFlow(androidTimingOptions())
+    val systemTimingOptionsFlow = remember { MutableStateFlow(androidTimingOptions()) }
     LifecycleResumeEffect(Unit) {
         systemTimingOptionsFlow.value = androidTimingOptions()
         onPauseOrDispose { }

@@ -134,12 +134,18 @@ object TeluguPhoneticTransliterator {
         "o" to "\u0C12",
     ).sortedByDescending { it.first.length }
 
+    private val CLUSTERS_BY_FIRST = CLUSTERS.groupBy { it.first[0] }
+    private val CONSONANTS_BY_FIRST = CONSONANTS.groupBy { it.first[0] }
+    private val VOWEL_SIGNS_BY_FIRST = VOWEL_SIGNS.groupBy { it.first[0] }
+    private val STANDALONE_VOWELS_BY_FIRST = STANDALONE_VOWELS.groupBy { it.first[0] }
+
     fun transliterate(input: String): String {
         val raw = input.lowercase()
-        val out = StringBuilder()
+        val out = StringBuilder(raw.length)
         var index = 0
         while (index < raw.length) {
-            val cluster = CLUSTERS.firstOrNull { raw.startsWith(it.first, index) }
+            val ch = raw[index]
+            val cluster = CLUSTERS_BY_FIRST[ch]?.firstOrNull { raw.startsWith(it.first, index) }
             if (cluster != null) {
                 out.append(cluster.second)
                 index += cluster.first.length
@@ -152,7 +158,7 @@ object TeluguPhoneticTransliterator {
                 continue
             }
 
-            val consonant = CONSONANTS.firstOrNull { raw.startsWith(it.first, index) }
+            val consonant = CONSONANTS_BY_FIRST[ch]?.firstOrNull { raw.startsWith(it.first, index) }
             if (consonant != null) {
                 index += consonant.first.length
                 // A trailing m is much more commonly the anusvara in Telugu words, so replace it
@@ -171,21 +177,22 @@ object TeluguPhoneticTransliterator {
                 continue
             }
 
-            val vowel = STANDALONE_VOWELS.firstOrNull { raw.startsWith(it.first, index) }
+            val vowel = STANDALONE_VOWELS_BY_FIRST[ch]?.firstOrNull { raw.startsWith(it.first, index) }
             if (vowel != null) {
                 out.append(vowel.second)
                 index += vowel.first.length
                 continue
             }
 
-            out.append(raw[index])
+            out.append(ch)
             index++
         }
         return out.toString()
     }
 
     private fun appendVowelSign(raw: String, index: Int, out: StringBuilder): Int {
-        val vowel = VOWEL_SIGNS.firstOrNull { raw.startsWith(it.first, index) } ?: return index
+        if (index >= raw.length) return index
+        val vowel = VOWEL_SIGNS_BY_FIRST[raw[index]]?.firstOrNull { raw.startsWith(it.first, index) } ?: return index
         val atWordEnd = index + vowel.first.length == raw.length
         // Word-final e/o are long in most Telugu words and in common English loanwords
         // (for example "namaste" and "hello"). Keep the short sign elsewhere.
@@ -193,7 +200,7 @@ object TeluguPhoneticTransliterator {
         val sign = when {
             atWordEnd && vowel.first == "e" -> "\u0C47"
             atWordEnd && vowel.first == "o" -> "\u0C4B"
-            vowel.first == "a" && raw.substring(index) == "av" -> "\u0C3E"
+            vowel.first == "a" && index + 2 == raw.length && raw.startsWith("av", index) -> "\u0C3E"
             else -> vowel.second
         }
         out.append(sign)

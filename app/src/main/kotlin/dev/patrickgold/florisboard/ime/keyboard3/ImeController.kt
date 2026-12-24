@@ -113,7 +113,7 @@ private data class SuggestionRequest(
         }
 }
 
-private const val SUGGESTION_DEBOUNCE_MS = 60L
+private const val SUGGESTION_DEBOUNCE_MS = 40L
 
 @OptIn(ExperimentalAtomicApi::class)
 class ImeController(
@@ -794,14 +794,16 @@ class ImeController(
         }
 
         /**
-         * Re-reads native editor state after a direct InputConnection edit. This deliberately does
-         * not call setSelection: browsers may still be handling inline autocomplete removal.
+         * Re-reads a small native surrounding window after a direct InputConnection edit instead
+         * of pulling up to 10,000 characters via [ImeEditor.getSelectionRange]. Keeping this
+         * lightweight avoids heavy synchronous Binder IPC on every keystroke.
          */
         private fun resyncContentAfterNativeEdit() {
             val editor = state.editor
-            val selection = editor.getSelectionRange() ?: return
-            val newSelection = K3TextRange(selection.start, selection.end)
-            resetContent(newSelection, editor.getSurroundingText(50, 10))
+            val surrounding = editor.getSurroundingText(50, 10)
+            val selStart = surrounding.textBefore.length
+            val newSelection = K3TextRange(selStart, selStart + surrounding.textSelected.length)
+            resetContent(newSelection, surrounding)
             expectedContentQueue.push(state.content.selection, verifyText = true)
         }
 
@@ -814,6 +816,7 @@ class ImeController(
         private fun commitTypedTextNatively(text: String): Boolean {
             val editor = state.editor
             if (text.isEmpty()) return false
+            val shouldFinishComposing = state.flags.isComposingEnabled && !shouldDisableComposingForEditor(editor.info)
             if (text == " " && prefs.correction.doubleSpacePeriod.get()) {
                 val before = editor.getTextBeforeSelection(4).orEmpty()
                 val prev = before.lastOrNull()
@@ -825,7 +828,7 @@ class ImeController(
                     prevPrev != '\t' &&
                     prevPrev !in ".!?;:,"
                 if (canInsertPeriod) {
-                    editor.finishComposingText()
+                    if (shouldFinishComposing) editor.finishComposingText()
                     editor.deleteSurroundingText(1, 0)
                     if (!editor.commitTextAtCursor(". ")) return false
                     resyncContentAfterNativeEdit()
@@ -833,7 +836,7 @@ class ImeController(
                     return true
                 }
             }
-            editor.finishComposingText()
+            if (shouldFinishComposing) editor.finishComposingText()
             if (!editor.commitTextAtCursor(text)) return false
             resyncContentAfterNativeEdit()
             reevaluateInputShiftState()

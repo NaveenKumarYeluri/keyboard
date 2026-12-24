@@ -157,16 +157,12 @@ fun ImeKeyboardBox(
         }
 
         val pointerTracker = rememberPointerTracker(activeTouchKeyboard)
-        val trackedOutputPointer by pointerTracker.trackedOutputPointer.collectAsState()
-        val trackedPeekPointer by pointerTracker.trackedPeekPointer.collectAsState()
-        val trackedMultiTapSeq by pointerTracker.trackedMultiTapSeq.collectAsState()
-        val glideTrailPoints by pointerTracker.glideTrailPoints.collectAsState()
-        val glidePreview by pointerTracker.glidePreview.collectAsState()
         val showGlideTrail by prefs.glide.showTrail.collectAsState()
         val showGlidePreview by prefs.glide.showPreview.collectAsState()
 
         val keyboardRowHeightDp = FlorisImeSizing.keyboardRowBaseHeight
-        val peekLineWidthPx = with(density) { 8.dp.toPx() }
+        val peekLineWidthPx = remember(density) { with(density) { 8.dp.toPx() } }
+        val glideTrailWidthPx = remember(density) { with(density) { 6.dp.toPx() } }
 
         Box(
             modifier = modifier
@@ -181,121 +177,182 @@ fun ImeKeyboardBox(
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
                 .trackPointerInput(pointerTracker, model)
-                .drawWithContent {
-                    drawContent()
-                    trackedPeekPointer?.let { trackedPeekPointer ->
-                        val peekLine = trackedPeekPointer.peekLine
-                        if (peekLine != null) {
-                            drawLine(
-                                color = Color.Red, // TODO customizable
-                                start = peekLine.start,
-                                end = peekLine.end,
-                                strokeWidth = peekLineWidthPx,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                    }
-                    if (showGlideTrail && glideTrailPoints.size >= 2) {
-                        val trailColor = Color(0x88FFFFFF)
-                        val trailWidth = with(density) { 6.dp.toPx() }
-                        for (i in 1 until glideTrailPoints.size) {
-                            drawLine(
-                                color = trailColor,
-                                start = glideTrailPoints[i - 1].position,
-                                end = glideTrailPoints[i].position,
-                                strokeWidth = trailWidth,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                    }
-                }
         ) {
             for (touchKey in activeTouchLayer.keys) {
                 if (touchKey.attrs.gap) {
                     continue
                 }
-                val touchKey by rememberUpdatedState(touchKey)
-                val isPressed by remember {
-                    derivedStateOf {
-                        trackedOutputPointer?.downKey == touchKey ||
-                            trackedPeekPointer?.let {
-                                it.peekKey == touchKey || it.downKey.isShiftKey && touchKey.isShiftKey
-                            } == true
-                    }
-                }
-                val longPress by remember {
-                    derivedStateOf {
-                        trackedOutputPointer?.takeIf { it.downKey == touchKey }?.longPress ?: LongPress.None
-                    }
-                }
-                val multiTapIndex by remember {
-                    derivedStateOf {
-                        trackedMultiTapSeq?.takeIf { it.touchKey == touchKey }?.multiTapIndex ?: -1
-                    }
-                }
-                ImeKeyboardKeyBox(
+                ImeKeyboardKeySlot(
                     touchKey = touchKey,
+                    pointerTracker = pointerTracker,
                     displayOverride = when {
                         touchKey.isSuitableForSpaceBarDisplayOverride -> spaceBarDisplayOverride
                         else -> null
                     },
-                    isPressed = isPressed,
-                    longPress = longPress,
-                    multiTapIndex = multiTapIndex,
-                    modifier = Modifier
-                        .layout { measurable, constraints ->
-                            // Quantize the left/right (and top/bottom) edges once, then derive the
-                            // size from them. Rounding each key's width and origin independently
-                            // made adjacent gaps alternate between 0 and 1 px, which looked like
-                            // uneven spacing whenever the browser changed the keyboard width.
-                            val left = (constraints.maxWidth * touchKey.bounds.left + keyMarginHPx).fastRoundToInt()
-                            val right = (constraints.maxWidth * touchKey.bounds.right - keyMarginHPx).fastRoundToInt()
-                            val top = (constraints.maxHeight * touchKey.bounds.top + keyMarginVPx).fastRoundToInt()
-                            val bottom = (constraints.maxHeight * touchKey.bounds.bottom - keyMarginVPx).fastRoundToInt()
-                            val effConstraints = Constraints.fixed(
-                                width = (right - left).coerceAtLeast(1),
-                                height = (bottom - top).coerceAtLeast(1),
-                            )
-                            val placeable = measurable.measure(effConstraints)
-                            layout(placeable.width, placeable.height) { placeable.place(IntOffset(left, top)) }
-                        },
                     inputShiftState = inputShiftState,
+                    keyMarginHPx = keyMarginHPx,
+                    keyMarginVPx = keyMarginVPx,
+                    devtoolsEnabled = devtoolsEnabled,
+                    debugShowTouchBoundaries = debugShowTouchBoundaries,
                 )
-                if (devtoolsEnabled && debugShowTouchBoundaries) {
-                    Box(
-                        modifier = Modifier
-                            .layoutNormalized(touchKey.hitbox)
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    color = Color.Red,
-                                    style = Stroke(width = 1.dp.toPx()),
-                                )
-                            }
-                    )
-                }
             }
+            PeekAndGlideOverlay(
+                pointerTracker = pointerTracker,
+                showGlideTrail = showGlideTrail,
+                peekLineWidthPx = peekLineWidthPx,
+                glideTrailWidthPx = glideTrailWidthPx,
+                modifier = Modifier.matchParentSize(),
+            )
         }
-        if (showGlidePreview && glidePreview.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .offset(y = (-40).dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(color = Color(0xCC000000), shape = RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = glidePreview,
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        maxLines = 1,
+        if (showGlidePreview) {
+            GlidePreviewOverlay(
+                pointerTracker = pointerTracker,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImeKeyboardKeySlot(
+    touchKey: TouchKey,
+    pointerTracker: PointerTracker,
+    displayOverride: K3StringOrDescriptor?,
+    inputShiftState: InputShiftState,
+    keyMarginHPx: Float,
+    keyMarginVPx: Float,
+    devtoolsEnabled: Boolean,
+    debugShowTouchBoundaries: Boolean,
+) {
+    // Collect pointer state inside the per-key slot (not the parent keyboard Box) so a key press
+    // or release only recomposes the affected key instead of all ~35 keys on the keyboard.
+    val trackedOutputPointerState = pointerTracker.trackedOutputPointer.collectAsState()
+    val trackedPeekPointerState = pointerTracker.trackedPeekPointer.collectAsState()
+    val trackedMultiTapSeqState = pointerTracker.trackedMultiTapSeq.collectAsState()
+    val isPressed by remember(touchKey) {
+        derivedStateOf {
+            val out = trackedOutputPointerState.value
+            val peek = trackedPeekPointerState.value
+            out?.downKey == touchKey ||
+                peek?.let {
+                    it.peekKey == touchKey || it.downKey.isShiftKey && touchKey.isShiftKey
+                } == true
+        }
+    }
+    val longPress by remember(touchKey) {
+        derivedStateOf {
+            trackedOutputPointerState.value?.takeIf { it.downKey == touchKey }?.longPress ?: LongPress.None
+        }
+    }
+    val multiTapIndex by remember(touchKey) {
+        derivedStateOf {
+            trackedMultiTapSeqState.value?.takeIf { it.touchKey == touchKey }?.multiTapIndex ?: -1
+        }
+    }
+    ImeKeyboardKeyBox(
+        touchKey = touchKey,
+        displayOverride = displayOverride,
+        isPressed = isPressed,
+        longPress = longPress,
+        multiTapIndex = multiTapIndex,
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                // Quantize the left/right (and top/bottom) edges once, then derive the
+                // size from them. Rounding each key's width and origin independently
+                // made adjacent gaps alternate between 0 and 1 px, which looked like
+                // uneven spacing whenever the browser changed the keyboard width.
+                val left = (constraints.maxWidth * touchKey.bounds.left + keyMarginHPx).fastRoundToInt()
+                val right = (constraints.maxWidth * touchKey.bounds.right - keyMarginHPx).fastRoundToInt()
+                val top = (constraints.maxHeight * touchKey.bounds.top + keyMarginVPx).fastRoundToInt()
+                val bottom = (constraints.maxHeight * touchKey.bounds.bottom - keyMarginVPx).fastRoundToInt()
+                val effConstraints = Constraints.fixed(
+                    width = (right - left).coerceAtLeast(1),
+                    height = (bottom - top).coerceAtLeast(1),
+                )
+                val placeable = measurable.measure(effConstraints)
+                layout(placeable.width, placeable.height) { placeable.place(IntOffset(left, top)) }
+            },
+        inputShiftState = inputShiftState,
+    )
+    if (devtoolsEnabled && debugShowTouchBoundaries) {
+        Box(
+            modifier = Modifier
+                .layoutNormalized(touchKey.hitbox)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        color = Color.Red,
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
+        )
+    }
+}
+
+@Composable
+private fun PeekAndGlideOverlay(
+    pointerTracker: PointerTracker,
+    showGlideTrail: Boolean,
+    peekLineWidthPx: Float,
+    glideTrailWidthPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val trackedPeekPointer by pointerTracker.trackedPeekPointer.collectAsState()
+    val glideTrailPoints by pointerTracker.glideTrailPoints.collectAsState()
+    if (trackedPeekPointer?.peekLine == null && (!showGlideTrail || glideTrailPoints.size < 2)) {
+        return
+    }
+    Box(
+        modifier = modifier
+            .drawWithContent {
+                trackedPeekPointer?.peekLine?.let { peekLine ->
+                    drawLine(
+                        color = Color.Red, // TODO customizable
+                        start = peekLine.start,
+                        end = peekLine.end,
+                        strokeWidth = peekLineWidthPx,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                if (showGlideTrail && glideTrailPoints.size >= 2) {
+                    val trailColor = Color(0x88FFFFFF)
+                    for (i in 1 until glideTrailPoints.size) {
+                        drawLine(
+                            color = trailColor,
+                            start = glideTrailPoints[i - 1].position,
+                            end = glideTrailPoints[i].position,
+                            strokeWidth = glideTrailWidthPx,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
             }
+    )
+}
+
+@Composable
+private fun GlidePreviewOverlay(
+    pointerTracker: PointerTracker,
+    modifier: Modifier = Modifier,
+) {
+    val glidePreview by pointerTracker.glidePreview.collectAsState()
+    if (glidePreview.isEmpty()) return
+    Box(
+        modifier = modifier
+            .offset(y = (-40).dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .background(color = Color(0xCC000000), shape = RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = glidePreview,
+                color = Color.White,
+                fontSize = 18.sp,
+                maxLines = 1,
+            )
         }
     }
 }
