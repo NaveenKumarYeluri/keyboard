@@ -33,19 +33,34 @@ Read this first. Keep changes minimal, local, and consistent with existing patte
 ## Project-specific behavior constraints
 - Keep `ABC`, `?123`, `=\<` labels capped at 18sp and spacebar label capped at 12sp.
 - Spacebar gestures/long-press actions must work; long-press spacebar opens IME picker; long-press globe/fn opens in-keyboard subtype picker.
-- Backspace: native deletion; avoid K3 whole-context composing rewrites. Composing disabled for Mozilla/Fennec, Joplin, Bing/WebView fields, `WEB_EDIT_TEXT`, `WEB_EMAIL_ADDRESS`, `WEB_PASSWORD`. Joplin long-press backspace uses Compose-safe DEL/resync path.
+- Backspace: native deletion; avoid K3 whole-context composing rewrites. Composing disabled for Mozilla/Fennec, Joplin, Bing/WebView fields, `WEB_EDIT_TEXT`, `WEB_EMAIL_ADDRESS`, `WEB_PASSWORD`. Joplin long-press backspace uses Compose-safe DEL/resync path (`isJoplinEditor(info)` helper in `ImeController.kt`).
+  - **Joplin/long-note cursor-jump invariant:** `PointerTracker.kt` disables `activeDeleteSwipe` in Joplin, clears/ignores `activeDeleteSwipe` once `repeatEmitted == true` (in `handleMove` and `handleUp`), and only restores `baseSelection` in `finishDeleteSwipe` when `swipe.active` is true. `ImeEditor.getSelectionRange()` falls back to `ExtractedText` (or returns `null`) when `getTextBeforeCursor` hits `SELECTION_LOOKBACK` (`10000`) instead of returning a clamped offset that would jump `setSelection` to an unrelated sentence.
+- Typing smoothness / performance invariants:
+  - `ImeKeyboardBox.kt` isolates `trackedOutputPointer` / `trackedPeekPointer` / `trackedMultiTapSeq` inside per-key `ImeKeyboardKeySlot` (never read at parent `Box` scope) and renders peek line / glide trail / glide preview in sibling `PeekAndGlideOverlay` / `GlidePreviewOverlay` composables so each tap recomposes only the affected key.
+  - `ImeController.resyncContentAfterNativeEdit()` reads only `editor.getSurroundingText(50, 10)` (never `editor.getSelectionRange()` / `getTextBeforeCursor(10000, 0)` per keystroke); `commitTypedTextNatively()` skips `finishComposingText()` when composing is inactive. `SUGGESTION_DEBOUNCE_MS = 40L`.
+  - `AndroidInteractionController.kt` remembers `systemTimingOptionsFlow` across recompositions.
+  - `TeluguPhoneticTransliterator.kt` groups rules by first character (`*_BY_FIRST`) and avoids `raw.substring(index)` allocation in `appendVowelSign()`.
 - Glide is fully offline (bundled dicts + user dict), `prefs.glide.enabled=true` by default. Legacy FlorisBoard gesture/glide code may remain commented reference.
 - Settings must survive signature-mismatch restore where possible; keep preference definitions for backup/export compatibility even when hiding nonworking menus.
 - Suggestions/personal data: local-only. Personal-data suggestions opt-in (`prefs.suggestion.allowPersonalDataSuggestions`, default OFF). Contacts suggestions require personal-data opt-in + contacts toggle + `READ_CONTACTS`; request Contacts permission only for contacts toggle. Email saving to personal dict is opt-in (`prefs.suggestion.learnEnteredEmails`).
 - English & Telugu suggestions (`LatinLanguageProvider.kt`):
+  - Dictionary assets: `data.json` (`49,981` words, freq `128..255` — note low-freq typos exist inside it, e.g. `teh`=155, `recieve`=131, `definately`=135, `seperate`=135), `te.json` (`60,043` words, freq `46..220` — never hardcode `255`/`128` fallbacks), `te_aliases.json` (`158,650` entries), `en_in_places.json`, and `ime/nlp/te_context.json` (no `en_context.json` bundled yet).
   - `en_in_places.json` uses precomputed `PlaceEntry(name, lower)` and competes by confidence inside `candidates` (exact match `0.97` at length >= 2; up to 2 prefix/word-boundary matches at length >= 3 scored `0.86`..`0.76`) instead of forcing up to 8 places ahead of dictionary/Telugu words.
-  - English unambiguous contractions (`ENGLISH_CONTRACTIONS`: `dont`->`don't`, `im`->`I'm`, etc., excluding ambiguous forms like `ill`/`id`/`were`/`its`) are offered as manual suggestions (`0.985`, never auto-committed) with case adaptation.
-  - Telugu phonetic `aliasLookupKeys()` preserves exact input at index 0 (`0.995` boost), then adds folded vowels, `w`->`v`, `ai`<->`ay`, trailing `ey`->`e`, existing `vu`/`vo`/`iy`/ending/progressive variants, and an unaspirated fallback (`bh`/`dh`/`gh`/`kh`/`ph`/`th`).
-  - `NlpManager.kt` precompiles `WHITESPACE_REGEX`, `PERSONAL_TOKEN_REGEX`, `PERSONAL_HANDLE_REGEX` and hoists contact query constants (`CONTACT_PROJECTION`, `CONTACT_SELECTION`, `CONTACT_SORT`, `CONTACT_DATA_MIMES`) out of cursor loops.
+  - English unambiguous contractions (`ENGLISH_CONTRACTIONS`, excluding ambiguous `ill`/`id`/`were`/`its`, recognized in `isExactInputMatch()`) and `COMMON_EN_TYPOS` are offered as manual suggestions (`0.985`, never auto-committed). Low-frequency known EN words (`freq <= 165`) also run adjacent-swap checks for swaps with `>= +60` frequency advantage.
+  - Prefix completions use squared frequency weighting (`base * base`) to separate everyday words from obscure low-frequency `data.json` entries; adjacent-letter swaps on unknown words rank at `0.97` (manual).
+  - `Dictionary.wordsByLength` buckets words by length and `boundedLevenshteinDistance()` accepts reusable scratch `IntArray` buffers across `findCorrections`, `findAliasCorrections`, and `glideCandidates`.
+  - Telugu phonetic `aliasLookupKeys()` preserves exact input at index 0 (`0.995` boost), then adds folded vowels, `w`->`v`, `ai`<->`ay`/`ayi`, leading `ye`->`e`, `cch`/`chh`->`ch`, `yy`->`y`, trailing `ey`->`e`, `vu`/`vo`/`iy`/ending/progressive variants, unaspirated fallback (`bh`/`dh`/`gh`/`kh`/`ph`/`th`), and leading `d`->`dh`. Unlisted Telugu alias fallback uses `dictionary.maxFrequency` / `maxFrequency / 2`.
+  - `NlpManager.kt` precompiles `WHITESPACE_REGEX`, `PERSONAL_TOKEN_REGEX`, `PERSONAL_HANDLE_REGEX`, hoists contact query constants (`CONTACT_PROJECTION`, `CONTACT_SELECTION`, `CONTACT_SORT`, `CONTACT_DATA_MIMES`) out of cursor loops, and guards `suggestDirectly`/`clearSuggestions` with `internalSuggestionsGuard`.
 - Security invariants:
   - `Storage.unzip` (`ime/io/Storages.kt`) normalizes paths to block Zip Slip (`..`/absolute/escape) and enforces streaming Zip Bomb caps (`10,000` entries, `128 MiB`/file, `512 MiB` total).
-  - `ClipboardMediaProvider` uses `ConcurrentHashMap`, validates URI matcher/IDs, closes EXIF streams; `ClipboardFileStorage.insertFileFromBackupIfNotExisting` only accepts numeric filenames.
+  - `ClipboardMediaProvider` uses `ConcurrentHashMap`, validates URI matcher/IDs, returns the `ORIENTATION` cursor directly in `query()`, and closes EXIF streams; `ClipboardFileStorage.insertFileFromBackupIfNotExisting` only accepts numeric filenames.
   - `FlorisCopyToClipboardActivity` and `FlorisAppActivity` extension imports accept `content://` URIs only; shared image preview decodes are capped at `2048px` and copied to clipboard only after decode succeeds.
+- Known open / low-priority items:
+  - `app/src/main/res/xml/backup_rules.xml` uses `<full-backup-content>` for both `fullBackupContent` and Android 12+ `dataExtractionRules` (should have a `<data-extraction-rules>` file in `res/xml-v31/`).
+  - No offline `ime/nlp/en_context.json` is bundled yet (`ContextLanguageModel` returns `null` for `en`).
+  - `Devtools.generateLogcatDump()` invokes `logcat -d`.
+  - `TeluguPhoneticTransliterator.VOWEL_SIGNS` maps `ee`->`ే` and `oo`->`ో` while `STANDALONE_VOWELS` maps `ee`->`ఈ` and `oo`->`ఓ`; left unchanged pending user preference check.
+  - `ImeEditor.getSurroundingText()` calls `getExtractedText` fallback if `getTextBeforeCursor`/`After` are empty; monitor in launcher/browser search bars.
 - Themes: Indian names/small color icons; Chandan distinct from Chandra; white-based theme keeps highlighted Enter/Send.
 
 ## Fast workflow for AI agents
