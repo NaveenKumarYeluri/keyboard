@@ -117,6 +117,20 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             "lets" to "let's",
             "aint" to "ain't",
             "shes" to "she's",
+            "whod" to "who'd",
+            "wholl" to "who'll",
+            "whatll" to "what'll",
+            "thatll" to "that'll",
+            "therell" to "there'll",
+            "itll" to "it'll",
+            "shouldve" to "should've",
+            "wouldve" to "would've",
+            "couldve" to "could've",
+            "mustve" to "must've",
+            "mightve" to "might've",
+            "oclock" to "o'clock",
+            "maam" to "ma'am",
+            "yall" to "y'all",
         )
 
         private val DEFAULT_DICTIONARY = Dictionary(emptyMap(), 255)
@@ -262,6 +276,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         }
         if ("ai" in base) add(base.replace("ai", "ay"))
         if ("ay" in base) add(base.replace("ay", "ai"))
+        if ("chh" in base) add(base.replace("chh", "ch"))
         if (base.endsWith("ey") && base.length > 2) add(base.dropLast(1))
         if (base.startsWith("vu")) add("u" + base.drop(2))
         if (folded.startsWith("vu")) add("u" + folded.drop(2))
@@ -446,9 +461,11 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val aliasIndex = getAliasIndex(locale.language)
         if (aliasIndex.aliases.isNotEmpty() && isLatinInput) {
             val lookupKeys = aliasLookupKeys(composingWord)
+            val defaultExactFreq = dictionary.maxFrequency.takeIf { it > 0 } ?: 255
+            val defaultPartialFreq = (defaultExactFreq / 2).coerceAtLeast(1)
             for ((index, key) in lookupKeys.withIndex()) {
                 val word = aliasIndex.aliases[key] ?: continue
-                val frequency = dictionary.words[word] ?: 255
+                val frequency = dictionary.words[word] ?: defaultExactFreq
                 val exactBoost = if (index == 0) 0.995 else 0.985
                 candidates[word] = maxOf(
                     candidates.getOrDefault(word, 0.0),
@@ -460,7 +477,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             for (key in prefixKeys) {
                 for ((alias, word) in aliasIndex.prefixes.withPrefix(key, MAX_PREFIX_RESULTS)) {
                     if (alias.length == key.length) continue
-                    val frequency = dictionary.words[word] ?: 128
+                    val frequency = dictionary.words[word] ?: defaultPartialFreq
                     candidates[word] = maxOf(
                         candidates.getOrDefault(word, 0.0),
                         computeBaseConfidence(frequency, dictionary) *
@@ -475,7 +492,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 val maxDist = if (composingWord.length >= 7) 2 else 1
                 for (key in prefixKeys) {
                     for (correction in findAliasCorrections(key, aliasIndex, maxDist)) {
-                        val frequency = dictionary.words[correction.word] ?: 128
+                        val frequency = dictionary.words[correction.word] ?: defaultPartialFreq
                         val confidence = computeBaseConfidence(frequency, dictionary) *
                             (1.0 - CONFIDENCE_DECAY_PER_DISTANCE * correction.distance)
                         if (confidence > 0.1) {
