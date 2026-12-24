@@ -133,6 +133,62 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             "yall" to "y'all",
         )
 
+        // Common English misspellings (including low-frequency typos present in data.json such as
+        // "definately" and "seperate"). Always offered as manual suggestions, never auto-committed.
+        private val COMMON_EN_TYPOS = mapOf(
+            "definately" to "definitely",
+            "seperate" to "separate",
+            "recieve" to "receive",
+            "tommorow" to "tomorrow",
+            "tomorow" to "tomorrow",
+            "untill" to "until",
+            "occured" to "occurred",
+            "accomodate" to "accommodate",
+            "beleive" to "believe",
+            "buisness" to "business",
+            "goverment" to "government",
+            "enviroment" to "environment",
+            "langauge" to "language",
+            "mesage" to "message",
+            "adress" to "address",
+            "calender" to "calendar",
+            "thier" to "their",
+            "wierd" to "weird",
+            "freind" to "friend",
+            "suprise" to "surprise",
+            "beggining" to "beginning",
+            "necesary" to "necessary",
+            "bcz" to "because",
+            "becuase" to "because",
+            "realy" to "really",
+            "wich" to "which",
+            "wether" to "whether",
+            "mispelled" to "misspelled",
+            "acheive" to "achieve",
+            "embarass" to "embarrass",
+            "existance" to "existence",
+            "foriegn" to "foreign",
+            "gratefull" to "grateful",
+            "knowlege" to "knowledge",
+            "millenium" to "millennium",
+            "noticable" to "noticeable",
+            "persistant" to "persistent",
+            "posession" to "possession",
+            "prefered" to "preferred",
+            "publically" to "publicly",
+            "recomend" to "recommend",
+            "refered" to "referred",
+            "rythm" to "rhythm",
+            "sucessful" to "successful",
+            "truely" to "truly",
+            "writting" to "writing",
+        )
+
+        // data.json contains low-frequency typos (e.g. "teh"=155 vs "the"=255). Allow adjacent-swap
+        // manual suggestions when the typed word is low-frequency and a swap is much more common.
+        private const val EN_LOW_FREQ_TYPO_THRESHOLD = 165
+        private const val EN_SWAP_FREQ_ADVANTAGE = 60
+
         private val DEFAULT_DICTIONARY = Dictionary(emptyMap(), 255)
     }
 
@@ -162,6 +218,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     private class Dictionary(val words: Map<String, Int>, val maxFrequency: Int) {
         val prefixes = PrefixIndex(words)
+        val wordsByLength: Map<Int, List<String>> = words.keys.groupBy { it.length }
     }
 
     /** Romanized aliases with forward, reverse and prefix indexes. */
@@ -251,6 +308,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (typed.isEmpty()) return false
         val normalizedWord = word.lowercase(locale)
         if (normalizedWord == typed && isKnownWord(typed, locale)) return true
+        if (locale.language == "en" && ENGLISH_CONTRACTIONS[typed]?.lowercase(locale) == normalizedWord) return true
         if (!typed.all { it in 'a'..'z' || it == '\'' }) return false
         return getAliasIndex(locale.language).aliases[typed]?.lowercase(locale) == normalizedWord
     }
@@ -269,14 +327,23 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             .replace("uu", "u")
             .replace("ou", "u")
         add(folded)
-        // Common Telugu/Tenglish spelling variants: w<->v, ai<->ay, trailing ey->e.
+        // Common Telugu/Tenglish spelling variants: w<->v, ai<->ay/ayi, leading ye->e, cch->ch, yy->y.
         if ('w' in base) {
             add(base.replace('w', 'v'))
             add(folded.replace('w', 'v'))
         }
-        if ("ai" in base) add(base.replace("ai", "ay"))
+        if ("ai" in base) {
+            add(base.replace("ai", "ay"))
+            add(base.replace("ai", "ayi"))
+        }
         if ("ay" in base) add(base.replace("ay", "ai"))
+        if (base.startsWith("ye") && base.length > 2) {
+            add(base.drop(1))
+            if (folded.startsWith("ye") && folded.length > 2) add(folded.drop(1))
+        }
+        if ("cch" in base) add(base.replace("cch", "ch"))
         if ("chh" in base) add(base.replace("chh", "ch"))
+        if ("yy" in base) add(base.replace("yy", "y"))
         if (base.endsWith("ey") && base.length > 2) add(base.dropLast(1))
         if (base.startsWith("vu")) add("u" + base.drop(2))
         if (folded.startsWith("vu")) add("u" + folded.drop(2))
@@ -300,6 +367,10 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             .replace("ph", "p")
             .replace("th", "t")
         add(unaspirated)
+        // Common missing aspiration on leading 'd' (e.g. "danyavadalu" -> "dhanyavadalu").
+        if (folded.startsWith("d") && !folded.startsWith("dh") && folded.length > 2) {
+            add("dh" + folded.drop(1))
+        }
         return out.toList()
     }
 
@@ -418,6 +489,13 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             val key = contractionDisplay.lowercase(locale)
             candidates[key] = maxOf(candidates.getOrDefault(key, 0.0), 0.985)
         }
+        // Common English misspellings (manual suggestions only, never auto-committed). Also catches
+        // typos that happen to be present as low-frequency entries in data.json.
+        if (locale.language == "en") {
+            COMMON_EN_TYPOS[composingWord]?.let { correction ->
+                candidates[correction] = maxOf(candidates.getOrDefault(correction, 0.0), 0.985)
+            }
+        }
 
         val isLatinInput = composingWord.all { it in 'a'..'z' || it == '\'' }
         val dictionaryIsLatin = dictionary.words.keys.firstOrNull()?.firstOrNull()?.let { it in 'a'..'z' } ?: true
@@ -440,19 +518,38 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 chars[index + 1] = swapped
                 val correction = String(chars)
                 if (correction == composingWord || !isKnownWord(correction, locale)) continue
-                val confidence = maxOf(computeConfidence(correction, composingWord, locale), 0.8)
+                val confidence = maxOf(computeConfidence(correction, composingWord, locale), 0.97)
                 candidates[correction] = maxOf(candidates.getOrDefault(correction, 0.0), confidence)
+            }
+        } else if (locale.language == "en" && isLatinInput) {
+            // Even when present in data.json, some typos ("teh", "recieve") sit at low frequency.
+            // Offer a much higher-frequency adjacent-letter swap as a manual suggestion.
+            val typedFreq = dictionary.words[composingWord]
+            if (typedFreq != null && typedFreq <= EN_LOW_FREQ_TYPO_THRESHOLD) {
+                for (index in 0 until composingWord.length - 1) {
+                    val chars = composingWord.toCharArray()
+                    val swapped = chars[index]
+                    chars[index] = chars[index + 1]
+                    chars[index + 1] = swapped
+                    val correction = String(chars)
+                    if (correction == composingWord) continue
+                    val swapFreq = dictionary.words[correction] ?: continue
+                    if (swapFreq >= typedFreq + EN_SWAP_FREQ_ADVANTAGE) {
+                        candidates[correction] = maxOf(candidates.getOrDefault(correction, 0.0), 0.985)
+                    }
+                }
             }
         }
 
         // 2. Prefix completions of the currently typed word. Strongly prefer completions close in
         // length so "swi" offers swim/swift/swipe before much longer high-frequency words such as
-        // "switzerland" or "swimming".
+        // "switzerland" or "swimming". Use squared frequency weighting so everyday words clearly
+        // beat obscure low-frequency entries (data.json frequencies are compressed to 128..255).
         for ((word, frequency) in dictionary.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
             if (word.length == composingWord.length) continue
+            val freqWeight = computeBaseConfidence(frequency, dictionary).let { it * it }
             candidates.getOrPut(word) {
-                computeBaseConfidence(frequency, dictionary) *
-                    prefixProximity(word.length - composingWord.length)
+                freqWeight * prefixProximity(word.length - composingWord.length)
             }
         }
 
@@ -629,16 +726,24 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         dictionary.words[typed]?.let { frequency ->
             candidates[typed] = maxOf(computeBaseConfidence(frequency, dictionary), 0.95)
         }
-        for ((word, frequency) in dictionary.words) {
-            if (word == typed) continue
-            if (word.length < typed.length - maxDistance || word.length > typed.length + maxDistance) continue
-            val prefix = sharedPrefixLength(word, typed)
-            if (word.firstOrNull() != typed.firstOrNull() && prefix < 2) continue
-            val distance = boundedLevenshteinDistance(typed, word, maxDistance) ?: continue
-            val confidence = computeBaseConfidence(frequency, dictionary) *
-                (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * distance) *
-                (1.0 + 0.05 * prefix)
-            candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence.coerceIn(0.01, 1.0))
+        val glideBufLen = typed.length + maxDistance + 2
+        val prevBuf = IntArray(glideBufLen)
+        val currBuf = IntArray(glideBufLen)
+        val minLen = (typed.length - maxDistance).coerceAtLeast(1)
+        val maxLen = typed.length + maxDistance
+        for (len in minLen..maxLen) {
+            val bucket = dictionary.wordsByLength[len] ?: continue
+            for (word in bucket) {
+                if (word == typed) continue
+                val prefix = sharedPrefixLength(word, typed)
+                if (word.firstOrNull() != typed.firstOrNull() && prefix < 2) continue
+                val distance = boundedLevenshteinDistance(typed, word, maxDistance, prevBuf, currBuf) ?: continue
+                val frequency = dictionary.words[word] ?: continue
+                val confidence = computeBaseConfidence(frequency, dictionary) *
+                    (1.0 - GLIDE_CONFIDENCE_DECAY_PER_DISTANCE * distance) *
+                    (1.0 + 0.05 * prefix)
+                candidates[word] = maxOf(candidates.getOrDefault(word, 0.0), confidence.coerceIn(0.01, 1.0))
+            }
         }
 
         // Telugu phonetic glides produce raw Latin sequences; aliases map them to canonical Telugu words.
@@ -698,6 +803,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val found = mutableListOf<AliasCorrection>()
         val seenAliases = HashSet<String>()
         val shortestPrefix = minOf(MIN_FUZZY_PREFIX_LENGTH, typed.length)
+        val bufLen = typed.length + maxDistance + 2
+        val prevBuf = IntArray(bufLen)
+        val currBuf = IntArray(bufLen)
         var totalScanned = 0
 
         for (prefixLength in typed.length - 1 downTo shortestPrefix) {
@@ -706,7 +814,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 if (++totalScanned > MAX_TOTAL_FUZZY_SCAN) break
                 if (!seenAliases.add(alias)) continue
                 if (abs(alias.length - typed.length) > maxDistance) continue
-                val distance = boundedLevenshteinDistance(typed, alias, maxDistance) ?: continue
+                val distance = boundedLevenshteinDistance(typed, alias, maxDistance, prevBuf, currBuf) ?: continue
                 if (distance > 0) {
                     found.add(AliasCorrection(alias, word, distance))
                 }
@@ -766,17 +874,21 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         }
         val maxDistance = if (word.length <= LONG_WORD_THRESHOLD) MAX_EDIT_DISTANCE_SHORT else MAX_EDIT_DISTANCE_LONG
 
+        val bufLen = word.length + maxDistance + 2
+        val prevBuf = IntArray(bufLen)
+        val currBuf = IntArray(bufLen)
+        val minLen = (word.length - maxDistance).coerceAtLeast(1)
+        val maxLen = word.length + maxDistance
+
         val corrections = mutableListOf<Pair<String, Int>>()
-        for ((candidate, _) in dictionary.words) {
-            if (candidate == word) {
-                continue
-            }
-            if (abs(candidate.length - word.length) > maxDistance) {
-                continue
-            }
-            val distance = boundedLevenshteinDistance(word, candidate, maxDistance)
-            if (distance != null) {
-                corrections.add(candidate to distance)
+        for (len in minLen..maxLen) {
+            val bucket = dictionary.wordsByLength[len] ?: continue
+            for (candidate in bucket) {
+                if (candidate == word) continue
+                val distance = boundedLevenshteinDistance(word, candidate, maxDistance, prevBuf, currBuf)
+                if (distance != null) {
+                    corrections.add(candidate to distance)
+                }
             }
         }
 
@@ -886,18 +998,27 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     /**
      * Computes the Levenshtein distance between [a] and [b], aborting early and returning null if the distance
-     * exceeds [maxDistance].
+     * exceeds [maxDistance]. Optional [prevBuf]/[currBuf] scratch arrays eliminate per-word allocations in loops.
      */
-    private fun boundedLevenshteinDistance(a: String, b: String, maxDistance: Int): Int? {
+    private fun boundedLevenshteinDistance(
+        a: String,
+        b: String,
+        maxDistance: Int,
+        prevBuf: IntArray? = null,
+        currBuf: IntArray? = null,
+    ): Int? {
         if (abs(a.length - b.length) > maxDistance) {
             return null
         }
         val inf = maxDistance + 1
-
-        var previous = IntArray(b.length + 1) { if (it <= maxDistance) it else inf }
-        var current = IntArray(b.length + 1)
+        val needed = b.length + 1
+        var previous = if (prevBuf != null && prevBuf.size >= needed) prevBuf else IntArray(needed)
+        var current = if (currBuf != null && currBuf.size >= needed) currBuf else IntArray(needed)
+        for (j in 0..b.length) {
+            previous[j] = if (j <= maxDistance) j else inf
+        }
         for (i in 1..a.length) {
-            current.fill(inf)
+            current.fill(inf, 0, needed)
             current[0] = if (i <= maxDistance) i else inf
             val iStart = maxOf(1, i - maxDistance)
             val iEnd = minOf(b.length, i + maxDistance)
