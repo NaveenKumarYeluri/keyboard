@@ -2,6 +2,12 @@
 
 Read this first. Keep changes minimal, local, and consistent with existing patterns.
 
+## Important documents (read as needed)
+- `docs/AI_CHANGELOG_AND_INVARIANTS.md` - Detailed log of fixes, root causes, verified EN/TE dictionary stats, and open backlog.
+- `.github/workflows/android.yml` - Release APK CI build & fixed signing cache.
+- `TE_DICTIONARY_NOTICE.md` - Bundled Telugu dictionary license/attribution notice.
+- `LANGUAGEPACKS.md` / `LANGUAGEPACKS-CHINESE.md` / `ROADMAP.md` - Upstream reference docs (verify against personal fork rules below).
+
 ## Project facts (do not guess)
 - Personal offline Android keyboard fork of FlorisBoard (`v0.6.0-alpha02` snapshot). Not published.
 - Repo: `NaveenKumarYeluri/keyboard`, branch `main`. App name **Keyboard**, appId `com.personal.keyboard`.
@@ -50,16 +56,16 @@ Read this first. Keep changes minimal, local, and consistent with existing patte
   - Prefix completions use squared frequency weighting (`base * base`) to separate everyday words from obscure low-frequency `data.json` entries; adjacent-letter swaps on unknown words rank at `0.97` (manual).
   - `Dictionary.wordsByLength` buckets words by length and `boundedLevenshteinDistance()` accepts reusable scratch `IntArray` buffers across `findCorrections`, `findAliasCorrections`, and `glideCandidates`.
   - Telugu phonetic `aliasLookupKeys()` preserves exact input at index 0 (`0.995` boost), then adds folded vowels, `w`->`v`, `ai`<->`ay`/`ayi`, leading `ye`->`e`, `cch`/`chh`->`ch`, `yy`->`y`, trailing `ey`->`e`, `vu`/`vo`/`iy`/ending/progressive variants, unaspirated fallback (`bh`/`dh`/`gh`/`kh`/`ph`/`th`), and leading `d`->`dh`. Unlisted Telugu alias fallback uses `dictionary.maxFrequency` / `maxFrequency / 2`.
-  - `NlpManager.kt` precompiles `WHITESPACE_REGEX`, `PERSONAL_TOKEN_REGEX`, `PERSONAL_HANDLE_REGEX`, hoists contact query constants (`CONTACT_PROJECTION`, `CONTACT_SELECTION`, `CONTACT_SORT`, `CONTACT_DATA_MIMES`) out of cursor loops, and guards `suggestDirectly`/`clearSuggestions` with `internalSuggestionsGuard`.
+  - `NlpManager.kt` precompiles `WHITESPACE_REGEX`, `PERSONAL_TOKEN_REGEX`, `PERSONAL_HANDLE_REGEX`, hoists contact query constants (`CONTACT_PROJECTION`, `CONTACT_SELECTION`, `CONTACT_SORT`, `CONTACT_DATA_MIMES`) out of cursor loops, guards `suggestDirectly`/`clearSuggestions` with `internalSuggestionsGuard`, and propagates real `isPrivateSession = imeController.snapshotState().flags.isIncognitoMode` (never hardcode `false`).
 - Security invariants:
   - `Storage.unzip` (`ime/io/Storages.kt`) normalizes paths to block Zip Slip (`..`/absolute/escape) and enforces streaming Zip Bomb caps (`10,000` entries, `128 MiB`/file, `512 MiB` total).
-  - `ClipboardMediaProvider` uses `ConcurrentHashMap`, validates URI matcher/IDs, returns the `ORIENTATION` cursor directly in `query()`, and closes EXIF streams; `ClipboardFileStorage.insertFileFromBackupIfNotExisting` only accepts numeric filenames.
+  - `ClipboardMediaProvider` uses `ConcurrentHashMap`, validates URI matcher/IDs, returns the `ORIENTATION` cursor directly in `query()`, validates `content://` `mediaUri` in `insert()`, and closes EXIF streams; `ClipboardFileStorage.insertFileFromBackupIfNotExisting` only accepts numeric filenames.
   - `FlorisCopyToClipboardActivity` and `FlorisAppActivity` extension imports accept `content://` URIs only; shared image preview decodes are capped at `2048px` and copied to clipboard only after decode succeeds.
-- Known open / low-priority items:
-  - `app/src/main/res/xml/backup_rules.xml` uses `<full-backup-content>` for both `fullBackupContent` and Android 12+ `dataExtractionRules` (should have a `<data-extraction-rules>` file in `res/xml-v31/`).
+  - Android 12+ `android:dataExtractionRules` points to `app/src/main/res/xml/data_extraction_rules.xml` (`<data-extraction-rules>` format), while `fullBackupContent` uses `backup_rules.xml` (`<full-backup-content>`).
+  - `Devtools.generateLogcatDump()` uses `ProcessBuilder("logcat", "-d", "-t", "500")`, closes its reader with `.use`, caps output at 500 lines, and calls `process?.destroy()` in `finally`.
+- Known open / low-priority items (full list in `docs/AI_CHANGELOG_AND_INVARIANTS.md`):
   - No offline `ime/nlp/en_context.json` is bundled yet (`ContextLanguageModel` returns `null` for `en`).
-  - `Devtools.generateLogcatDump()` invokes `logcat -d`.
-  - `TeluguPhoneticTransliterator.VOWEL_SIGNS` maps `ee`->`ే` and `oo`->`ో` while `STANDALONE_VOWELS` maps `ee`->`ఈ` and `oo`->`ఓ`; left unchanged pending user preference check.
+  - **Do not flip `TeluguPhoneticTransliterator.VOWEL_SIGNS` (`ee`->`ే`, `oo`->`ో`)**: verified against `te_aliases.json` (`ee`->`ే`: `13,718` vs `ీ`: `651`; `oo`->`ో`: `19,460` vs `ూ`: `1,125`). `STANDALONE_VOWELS["ee"]` maps to `ఈ`; leave unchanged unless explicitly requested.
   - `ImeEditor.getSurroundingText()` calls `getExtractedText` fallback if `getTextBeforeCursor`/`After` are empty; monitor in launcher/browser search bars.
 - Themes: Indian names/small color icons; Chandan distinct from Chandra; white-based theme keeps highlighted Enter/Send.
 
