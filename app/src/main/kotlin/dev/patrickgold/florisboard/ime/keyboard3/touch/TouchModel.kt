@@ -293,22 +293,25 @@ private fun computeTouchKeyboard(
                                 data = key,
                             )
                         }
-                        else -> key.longPressKeyIds?.let { longPressKeyIds ->
+                        else -> key.longPressKeyIds?.takeIf { it.isNotEmpty() }?.let { longPressKeyIds ->
                             val defaultKeyId = key.longPressDefaultKeyId ?: longPressKeyIds.first()
-                            val defaultKeyIndex = longPressKeyIds.indexOf(defaultKeyId)
                             buildList {
+                                var resolvedDefaultIndex = -1
                                 longPressKeyIds.forEach { keyId ->
-                                    val key = model.keys.byKeyId[keyId]!!
-                                    val popupKey = TouchPopupKey(
-                                        bounds = Rect.Zero,
-                                        display = computeKeyDisplay(model, key),
-                                        data = key,
+                                    val popupKeyData = model.keys.byKeyId[keyId] ?: return@forEach
+                                    if (keyId == defaultKeyId && resolvedDefaultIndex < 0) {
+                                        resolvedDefaultIndex = size
+                                    }
+                                    add(
+                                        TouchPopupKey(
+                                            bounds = Rect.Zero,
+                                            display = computeKeyDisplay(model, popupKeyData),
+                                            data = popupKeyData,
+                                        )
                                     )
-                                    add(popupKey)
                                 }
-                                if (defaultKeyIndex > 0) {
-                                    val defaultPopupKey = removeAt(defaultKeyIndex)
-                                    add(0, defaultPopupKey)
+                                if (resolvedDefaultIndex > 0) {
+                                    add(0, removeAt(resolvedDefaultIndex))
                                 }
                             }
                         } ?: emptyList()

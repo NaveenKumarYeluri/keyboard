@@ -232,6 +232,11 @@ open class ImeEditor(
         return ic.get()?.getTextAfterCursor(limit, 0)?.toString()
     }
 
+    private fun hasUnreliableSelectionOffsets(): Boolean {
+        val packageName = info.packageName.orEmpty()
+        return packageName.startsWith("net.cozic.joplin") || packageName.contains("joplin")
+    }
+
     /**
      * Replaces the word around the cursor and commits [text] in one native batch. Selecting the
      * word and committing it is atomic, whereas rich editors such as Telegram draw a separate
@@ -240,10 +245,11 @@ open class ImeEditor(
      */
     fun replaceTextAroundCursorNatively(deleteCharsBefore: Int, deleteCharsAfter: Int, text: String): Boolean {
         val ic = ic.get() ?: return false
-        val beforeText = ic.getTextBeforeCursor(SELECTION_LOOKBACK, 0)?.toString()
-        val selectedText = ic.getSelectedText(0)?.toString().orEmpty()
+        val beforeText = if (hasUnreliableSelectionOffsets()) null else ic.getTextBeforeCursor(SELECTION_LOOKBACK, 0)?.toString()
+        val selectedText = if (beforeText != null) ic.getSelectedText(0)?.toString().orEmpty() else ""
         // Absolute selection coordinates can only be derived while the whole text before the
-        // cursor fits into the lookback window. Fall back to relative deletion in long documents.
+        // cursor fits into the lookback window. Fall back to relative deletion in long documents
+        // and in Joplin/CodeMirror where getTextBeforeCursor may return a relative chunk.
         if (beforeText != null && beforeText.length < SELECTION_LOOKBACK) {
             val start = (beforeText.length - deleteCharsBefore).coerceAtLeast(0)
             val end = (beforeText.length + selectedText.length + deleteCharsAfter).coerceAtLeast(start)
@@ -278,8 +284,9 @@ open class ImeEditor(
      */
     fun replaceTextBeforeCursorNatively(deleteChars: Int, text: String): Boolean {
         val ic = ic.get() ?: return false
-        val selection = getSelectionRange()
-        val beforeText = getTextBeforeSelection(SELECTION_LOOKBACK)
+        val unreliable = hasUnreliableSelectionOffsets()
+        val selection = if (unreliable) null else getSelectionRange()
+        val beforeText = if (unreliable) null else getTextBeforeSelection(SELECTION_LOOKBACK)
         ic.beginBatchEdit()
         if (selection != null && beforeText != null && beforeText.length < SELECTION_LOOKBACK) {
             // Selecting the typed word and committing in one call is atomic in editors that
