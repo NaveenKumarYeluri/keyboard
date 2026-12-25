@@ -164,7 +164,7 @@ data class ClipboardItem(
                     val values = ContentValues(3).apply {
                         put(OpenableColumns.DISPLAY_NAME, displayName)
                         put(ClipboardMediaProvider.Columns.MediaUri, dataItem.uri.toString())
-                        put(ClipboardMediaProvider.Columns.MimeTypes, data.description.filterMimeTypes("*/*").joinToString(","))
+                        put(ClipboardMediaProvider.Columns.MimeTypes, data.description.filterMimeTypes("*/*")?.joinToString(",").orEmpty())
                     }
                     context.contentResolver.insert(when (type) {
                         ItemType.IMAGE -> ClipboardMediaProvider.IMAGE_CLIPS_URI
@@ -200,7 +200,7 @@ data class ClipboardItem(
     }
 
     infix fun isEqualTo(other: ClipData?): Boolean {
-        if (other == null) return false
+        if (other == null || other.itemCount <= 0) return false
         return when (type) {
             ItemType.TEXT -> text == other.getItemAt(0).text
             ItemType.IMAGE, ItemType.VIDEO -> uri == other.getItemAt(0).uri

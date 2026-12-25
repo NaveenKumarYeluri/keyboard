@@ -176,8 +176,8 @@ class ClipboardManager(
             ioScope.launch {
                 val isDuplicate: Boolean
                 primaryClipLastFromCallbackGuard.withLock {
-                    val a = primaryClipLastFromCallback?.getItemAt(0)
-                    val b = systemPrimaryClip?.getItemAt(0)
+                    val a = primaryClipLastFromCallback?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+                    val b = systemPrimaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
                     isDuplicate = when {
                         a === b -> true
                         a == null || b == null -> false
@@ -196,7 +196,7 @@ class ClipboardManager(
                     return@launch
                 }
 
-                if (systemPrimaryClip.getItemAt(0).let { it.text == null && it.uri == null }) {
+                if (systemPrimaryClip.itemCount <= 0 || systemPrimaryClip.getItemAt(0).let { it.text == null && it.uri == null }) {
                     if (syncBehavior.shouldSyncClear) {
                         primaryClip = null
                     }

@@ -377,40 +377,39 @@ class SystemUserDictionaryDatabase(context: Context) : UserDictionaryDatabase {
 
         override fun queryLanguageList(): List<FlorisLocale?> {
             val resolver = applicationContext.get()?.contentResolver ?: return listOf()
-            val cursor = resolver.query(
+            return resolver.query(
                 UserDictionary.Words.CONTENT_URI,
                 PROJECTIONS_LANGUAGE,
                 null,
                 null,
                 null
-            ) ?: return listOf()
-            if (cursor.count <= 0) {
-                return listOf()
-            }
-            val localeIndex = cursor.getColumnIndex(UserDictionary.Words.LOCALE)
-            val retList = mutableSetOf<FlorisLocale?>()
-            while (cursor.moveToNext()) {
-                val localeStr = cursor.getString(localeIndex)
-                if (localeStr == null) {
-                    retList.add(null)
-                } else {
-                    retList.add(FlorisLocale.fromTag(localeStr))
+            )?.use { cursor ->
+                if (cursor.count <= 0) {
+                    return@use listOf()
                 }
-            }
-            cursor.close()
-            return retList.toList()
+                val localeIndex = cursor.getColumnIndex(UserDictionary.Words.LOCALE)
+                val retList = mutableSetOf<FlorisLocale?>()
+                while (cursor.moveToNext()) {
+                    val localeStr = cursor.getString(localeIndex)
+                    if (localeStr == null) {
+                        retList.add(null)
+                    } else {
+                        retList.add(FlorisLocale.fromTag(localeStr))
+                    }
+                }
+                retList.toList()
+            } ?: listOf()
         }
 
         private fun queryResolver(selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): List<UserDictionaryEntry> {
             val resolver = applicationContext.get()?.contentResolver ?: return listOf()
-            val cursor = resolver.query(
+            return resolver.query(
                 UserDictionary.Words.CONTENT_URI,
                 PROJECTIONS,
                 selection,
                 selectionArgs,
                 sortOrder
-            ) ?: return listOf()
-            return parseEntries(cursor).also { cursor.close() }
+            )?.use { cursor -> parseEntries(cursor) } ?: listOf()
         }
 
         private fun parseEntries(cursor: Cursor): List<UserDictionaryEntry> {

@@ -259,7 +259,8 @@ class ExtensionController(
             for (entryRef in storage.listOrNull(extensionsDirRef) ?: emptyList()) {
                 val extSrcRef = when {
                     isLegacyMode -> {
-                        val extSrcRef = entryRef.parentRef!!.subRef(Uuid.random().toHexDashString())
+                        val parentRef = entryRef.parentRef ?: continue
+                        val extSrcRef = parentRef.subRef(Uuid.random().toHexDashString())
                         storage.unzip(entryRef, extSrcRef)
                         extSrcRef
                     }
@@ -295,6 +296,7 @@ class ExtensionController(
             val manifestRef = extSrcRef.subRef(ExtensionDefaults.MANIFEST_FILE_NAME)
             val manifest = storage.readJson<ExtensionManifest>(manifestRef, ExtensionJson)
             require(manifest.meta.isValid()) { "Extension meta is malformed" }
+            val extDstRef = userSource.ref.subRef(manifest.meta.id)
             val existingExtension = getExtensionById(manifest.meta.id)
             if (existingExtension != null) {
                 require(existingExtension.canDelete()) {
@@ -303,12 +305,30 @@ class ExtensionController(
                 require(existingExtension.manifest::class == manifest::class) {
                     "Attempted to update extension to different type, which is not supported."
                 }
-                val extDstRef = userSource.ref.subRef(manifest.meta.id)
-                storage.deleteRecursively(extDstRef)
-                // TODO this destroys the currently indexed extension in error cases!!!
-                storage.copyRecursively(extSrcRef, extDstRef)
+                val extTmpRef = userSource.ref.subRef(".tmp-${Uuid.random().toHexDashString()}")
+                val extBakRef = userSource.ref.subRef(".bak-${Uuid.random().toHexDashString()}")
+                try {
+                    storage.copyRecursively(extSrcRef, extTmpRef)
+                    val hadDst = storage.exists(extDstRef)
+                    if (hadDst) {
+                        storage.atomicMove(extDstRef, extBakRef)
+                    }
+                    try {
+                        storage.atomicMove(extTmpRef, extDstRef)
+                    } catch (e: Throwable) {
+                        if (hadDst && storage.exists(extBakRef)) {
+                            runCatching { storage.atomicMove(extBakRef, extDstRef) }
+                        }
+                        throw e
+                    }
+                    if (hadDst) {
+                        runCatching { storage.deleteRecursively(extBakRef) }
+                    }
+                } catch (e: Throwable) {
+                    runCatching { storage.deleteRecursively(extTmpRef) }
+                    throw e
+                }
             } else {
-                val extDstRef = userSource.ref.subRef(manifest.meta.id)
                 storage.copyRecursively(extSrcRef, extDstRef)
             }
         }
