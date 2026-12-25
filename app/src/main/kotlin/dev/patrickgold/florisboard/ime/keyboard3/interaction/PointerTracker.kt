@@ -417,7 +417,7 @@ class PointerTracker(
                         extendedKeys = downKey.extendedPopupKeys,
                         extendedFocusedIndex = 0,
                         extendedJob = if (downKey.isSuitableForExtendedPopup || downKey.directLongPressAction != null || isSpaceBarKey) {
-                            launchExtendedLongPressJob(longPressTimeout)
+                            launchExtendedLongPressJob(down.id, longPressTimeout)
                         } else null,
                     )
                 } else LongPress.None,
@@ -1020,15 +1020,16 @@ class PointerTracker(
 
     context(scope: CoroutineScope)
     private fun launchExtendedLongPressJob(
+        downId: PointerId,
         longPressTimeout: Duration,
     ): Job = scope.launch(Dispatchers.Default) {
         delay(longPressTimeout)
         mutateLocked {
+            val trackedPointer = trackedOutputPointer.value?.takeIf { it.id == downId } ?: return@mutateLocked
             trackedMultiTapSeq.value?.let { multiTapSeq ->
                 multiTapSeq.commitJob?.cancel()
                 trackedMultiTapSeq.value = null
             }
-            val trackedPointer = trackedOutputPointer.value ?: return@mutateLocked
             val longPress = trackedPointer.longPress
             if (trackedPointer.downKey.isSpaceKey()) {
                 val action = prefs.gestures.spaceBarLongPress.get()

@@ -1386,11 +1386,10 @@ class ImeController(
             if (state.content.selection.isNotCollapsed()) {
                 emitBackspace()
             } else {
+                val textAfter = state.content.surroundingText.textAfter
+                val deleteCharCount = if (textAfter.isEmpty()) 0 else Character.charCount(textAfter.codePointAt(0))
                 val newSurroundingText = state.content.surroundingText.copy(
-                    textAfter = state.content.surroundingText.textAfter.let { text ->
-                        // TODO unicode
-                        if (text.isEmpty()) text else text.substring(1)
-                    },
+                    textAfter = if (deleteCharCount == 0) textAfter else textAfter.substring(deleteCharCount),
                 )
                 state = state.copy(
                     content = state.content.copy(
@@ -1399,7 +1398,7 @@ class ImeController(
                 )
                 state.editor.deleteSurroundingText(
                     charsBefore = 0,
-                    charsAfter = 1, // TODO
+                    charsAfter = deleteCharCount.coerceAtLeast(1),
                 )
                 expectedContentQueue.push(state.content.selection, verifyText = true)
             }

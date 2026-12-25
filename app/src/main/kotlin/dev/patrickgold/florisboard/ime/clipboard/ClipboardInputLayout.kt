@@ -288,12 +288,22 @@ fun ClipboardInputLayout(
             ),
         ) {
             if (item.type == ItemType.IMAGE) {
-                val id = ContentUris.parseId(item.uri!!)
-                val file = ClipboardFileStorage.getFileForId(context, id)
+                val uri = item.uri
+                val id = uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
+                val file = id?.let { ClipboardFileStorage.getFileForId(context, it) }
                 val bitmap = remember(id) {
                     runCatching {
+                        checkNotNull(file) { "Invalid image URI" }
                         check(file.exists()) { "Unable to resolve image at ${file.absolutePath}" }
-                        val rawBitmap = BitmapFactory.decodeFile(file.absolutePath)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(file.absolutePath, bounds)
+                        var sampleSize = 1
+                        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                        while (maxDim / sampleSize > 512) {
+                            sampleSize *= 2
+                        }
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        val rawBitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
                         checkNotNull(rawBitmap) { "Unable to decode image at ${file.absolutePath}" }
                         rawBitmap.asImageBitmap()
                     }
@@ -312,17 +322,25 @@ fun ClipboardInputLayout(
                     )
                 }
             } else if (item.type == ItemType.VIDEO) {
-                val id = ContentUris.parseId(item.uri!!)
-                val file = ClipboardFileStorage.getFileForId(context, id)
+                val uri = item.uri
+                val id = uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
+                val file = id?.let { ClipboardFileStorage.getFileForId(context, it) }
                 val bitmap = remember(id) {
                     runCatching {
+                        checkNotNull(file) { "Invalid video URI" }
                         check(file.exists()) { "Unable to resolve video at ${file.absolutePath}" }
                         val rawBitmap = if (AndroidVersion.ATLEAST_API29_Q) {
                             val dataRetriever = MediaMetadataRetriever()
-                            dataRetriever.setDataSource(file.absolutePath)
-                            val width = dataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                            val height = dataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                            ThumbnailUtils.createVideoThumbnail(file, Size(width!!.toInt(), height!!.toInt()), null)
+                            try {
+                                dataRetriever.setDataSource(file.absolutePath)
+                                val width = dataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                                val height = dataRetriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                                val thumbW = width?.takeIf { it > 0 }?.coerceAtMost(512) ?: 512
+                                val thumbH = height?.takeIf { it > 0 }?.coerceAtMost(512) ?: 512
+                                ThumbnailUtils.createVideoThumbnail(file, Size(thumbW, thumbH), null)
+                            } finally {
+                                runCatching { dataRetriever.release() }
+                            }
                         } else {
                             @Suppress("DEPRECATION")
                             ThumbnailUtils.createVideoThumbnail(file.absolutePath, MediaStore.Video.Thumbnails.MINI_KIND)
@@ -493,7 +511,8 @@ fun ClipboardInputLayout(
                 }
             }
 
-            if (popupItem != null) {
+            val activePopupItem = popupItem
+            if (activePopupItem != null) {
                 SnyggRow(
                     modifier = Modifier
                         .fillMaxSize()
@@ -509,14 +528,14 @@ fun ClipboardInputLayout(
                             modifier = Modifier
                                 .widthIn(max = ItemWidth)
                                 .weight(1f, fill = false),
-                            item = popupItem!!,
+                            item = activePopupItem,
                             contentScrollInsteadOfClip = true,
                         )
                         SnyggBox(FlorisImeUi.ClipboardItemTimestamp.elementName) {
                             val formatter = LocalLocalizedDateTimeFormatter.current
                             SnyggText(
                                 modifier = Modifier.fillMaxWidth(),
-                                text = formatter.format(Instant.ofEpochMilli(popupItem!!.creationTimestampMs)),
+                                text = formatter.format(Instant.ofEpochMilli(activePopupItem.creationTimestampMs)),
                             )
                         }
                     }
@@ -524,16 +543,16 @@ fun ClipboardInputLayout(
                         SnyggColumn(FlorisImeUi.ClipboardItemActions.elementName) {
                             PopupAction(
                                 icon = Icons.Outlined.PushPin,
-                                text = stringRes(if (popupItem!!.isPinned) {
+                                text = stringRes(if (activePopupItem.isPinned) {
                                     R.string.clip__unpin_item
                                 } else {
                                     R.string.clip__pin_item
                                 }),
                             ) {
-                                if (popupItem!!.isPinned) {
-                                    clipboardManager.unpinClip(popupItem!!)
+                                if (activePopupItem.isPinned) {
+                                    clipboardManager.unpinClip(activePopupItem)
                                 } else {
-                                    clipboardManager.pinClip(popupItem!!)
+                                    clipboardManager.pinClip(activePopupItem)
                                 }
                                 popupItem = null
                             }
@@ -541,14 +560,14 @@ fun ClipboardInputLayout(
                                 icon = Icons.Default.Delete,
                                 text = stringRes(R.string.clip__delete_item),
                             ) {
-                                clipboardManager.deleteClip(popupItem!!, onlyIfUnpinned = false)
+                                clipboardManager.deleteClip(activePopupItem, onlyIfUnpinned = false)
                                 popupItem = null
                             }
                             PopupAction(
                                 icon = Icons.Outlined.ContentPasteGo,
                                 text = stringRes(R.string.clip__paste_item),
                             ) {
-                                clipboardManager.pasteItem(popupItem!!)
+                                clipboardManager.pasteItem(activePopupItem)
                                 popupItem = null
                             }
                         }
