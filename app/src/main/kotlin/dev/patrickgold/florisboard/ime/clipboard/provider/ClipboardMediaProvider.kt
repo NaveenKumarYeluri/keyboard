@@ -146,6 +146,7 @@ class ClipboardMediaProvider : ContentProvider() {
     override fun insert(uri: Uri, values: ContentValues?): Uri {
         when (val m = Matcher.match(uri)) {
             IMAGE_CLIPS_TABLE, VIDEO_CLIPS_TABLE -> {
+                var clonedId: Long? = null
                 return try {
                     val safeValues = requireNotNull(values) { "ContentValues must not be null" }
                     val mediaUriStr = requireNotNull(safeValues.getAsString(Columns.MediaUri)) { "Missing media_uri" }
@@ -167,6 +168,7 @@ class ClipboardMediaProvider : ContentProvider() {
                         ExifInterface.ORIENTATION_ROTATE_270 -> rotation = 270
                     }
                     val id = ClipboardFileStorage.cloneUri(context!!, mediaUri)
+                    clonedId = id
                     val size = ClipboardFileStorage.getFileForId(context!!, id).length()
                     val mimeTypes = safeValues.getAsString(Columns.MimeTypes)?.split(",").orEmpty()
                     val displayName = safeValues.getAsString(OpenableColumns.DISPLAY_NAME)
@@ -181,6 +183,10 @@ class ClipboardMediaProvider : ContentProvider() {
                         ContentUris.withAppendedId(VIDEO_CLIPS_URI, id)
                     }
                 } catch (e: Exception) {
+                    clonedId?.let { id ->
+                        cachedFileInfos.remove(id)
+                        context?.let { ClipboardFileStorage.deleteById(it, id) }
+                    }
                     flogError { e.message.toString() }
                     uri.buildUpon().appendPath("0").build()
                 }

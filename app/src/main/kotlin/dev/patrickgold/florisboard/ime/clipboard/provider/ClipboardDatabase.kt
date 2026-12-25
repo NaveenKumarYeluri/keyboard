@@ -222,11 +222,13 @@ data class ClipboardItem(
     }
 
     /**
-     * Instructs the content provider to delete this URI. If not an image, is a noop
+     * Instructs the content provider to delete this media URI. No-op for text items.
      */
     fun close(context: Context) {
-        if (type == ItemType.IMAGE) {
-            tryOrNull { context.contentResolver.delete(this.uri!!, null, null) }
+        if (type == ItemType.IMAGE || type == ItemType.VIDEO) {
+            this.uri?.let { mediaUri ->
+                tryOrNull { context.contentResolver.delete(mediaUri, null, null) }
+            }
         }
     }
 

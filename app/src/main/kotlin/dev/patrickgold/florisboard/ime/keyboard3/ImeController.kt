@@ -613,6 +613,12 @@ class ImeController(
         }
     }
 
+    fun launchStateUpdate(function: UpdateImeStateScope.() -> Unit) {
+        scope.launch {
+            updateState(function)
+        }
+    }
+
     // TODO evaluate if we can move to a clean coroutine-based approach in FlorisBoard
     //  for now this helper can be used to update the state from non-suspending contexts
     inline fun updateStateBlocking(crossinline function: UpdateImeStateScope.() -> Unit) {
@@ -1552,8 +1558,6 @@ class ImeController(
             } else {
                 nativeAfter.takeWhile { it.isLetterOrDigit() || it == '\'' }
             }
-            val currentWord = currentWordBefore + currentWordAfter
-            val currentWordLength = currentWord.codePointCount(0, currentWord.length)
             val charAfterWord = nativeAfter.drop(currentWordAfter.length).firstOrNull()
             clearPhoneticBuffer()
             // A newline is not an existing word separator for auto-space. Joplin/CodeMirror can
@@ -1576,7 +1580,9 @@ class ImeController(
                 text = finalText,
             )
             if (!replaced) {
-                deletePrecisely(currentWordLength, OperationUnit.CHARACTERS)
+                if (currentWordBefore.isNotEmpty() || currentWordAfter.isNotEmpty()) {
+                    state.editor.deleteSurroundingText(currentWordBefore.length, currentWordAfter.length)
+                }
                 reevaluateInputShiftState()
                 super.emitText(finalText.asK3String())
                 expectedContentQueue.push(state.content.selection, verifyText = true)

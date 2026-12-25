@@ -263,6 +263,9 @@ class ClipboardManager(
             if (nToRemove > 0) {
                 val itemsToRemove = nonPinnedItems.asReversed().filterIndexed { n, _ -> n < nToRemove }
                 ioScope.launch {
+                    for (item in itemsToRemove) {
+                        item.close(appContext)
+                    }
                     clipHistoryDao?.delete(itemsToRemove)
                 }
             }
@@ -273,16 +276,19 @@ class ClipboardManager(
         val itemsToRemove = mutableSetOf<ClipboardItem>()
         if (prefs.clipboard.historyAutoCleanOldEnabled.get()) {
             val nonPinnedItems = clipHistory.recent + clipHistory.other
-            val expiryTime = System.currentTimeMillis() - (prefs.clipboard.historyAutoCleanOldAfter.get() * 60 * 1000)
+            val expiryTime = System.currentTimeMillis() - (prefs.clipboard.historyAutoCleanOldAfter.get().toLong() * 60_000L)
             itemsToRemove.addAll(nonPinnedItems.filter { it.creationTimestampMs < expiryTime })
         }
         if (prefs.clipboard.historyAutoCleanSensitiveEnabled.get()) {
             val sensitiveData = clipHistory.all.filter { it.isSensitive }
-            val expiryTime = System.currentTimeMillis() - (prefs.clipboard.historyAutoCleanSensitiveAfter.get() * 1000)
+            val expiryTime = System.currentTimeMillis() - (prefs.clipboard.historyAutoCleanSensitiveAfter.get().toLong() * 1_000L)
             itemsToRemove.addAll(sensitiveData.filter { it.creationTimestampMs < expiryTime })
         }
         if (itemsToRemove.isNotEmpty()) {
             ioScope.launch {
+                for (item in itemsToRemove) {
+                    item.close(appContext)
+                }
                 clipHistoryDao?.delete(itemsToRemove.toList())
             }
         }
@@ -290,6 +296,9 @@ class ClipboardManager(
 
     private fun moveToTheBeginning(oldItem: ClipboardItem, newItem: ClipboardItem) {
         ioScope.launch {
+            if (oldItem.uri != null && oldItem.uri != newItem.uri) {
+                oldItem.close(appContext)
+            }
             clipHistoryDao?.delete(oldItem.id)
             clipHistoryDao?.insert(newItem)
         }
@@ -316,7 +325,8 @@ class ClipboardManager(
      */
     fun clearHistory() {
         ioScope.launch {
-            for (item in currentHistory.all) {
+            // Only close unpinned items; pinned items remain in the database and need their files.
+            for (item in currentHistory.recent + currentHistory.other) {
                 item.close(appContext)
             }
             clipHistoryDao?.deleteAllUnpinned()
@@ -343,10 +353,11 @@ class ClipboardManager(
      */
     fun restoreHistory(items: List<ClipboardItem>) {
         ioScope.launch {
-            val currentHistory = currentHistory.all
+            val existing = currentHistory.all.mapTo(mutableSetOf()) { it.copy(id = 0) }
             for (item in items) {
-                if (!currentHistory.map { it.copy(id = 0) }.contains(item.copy(id = 0))) {
-                    insertClip(item.copy(id = 0))
+                val normalized = item.copy(id = 0)
+                if (existing.add(normalized)) {
+                    insertClip(normalized)
                 }
             }
         }
@@ -382,14 +393,9 @@ class ClipboardManager(
 
     fun pasteItem(item: ClipboardItem) {
         val imeController = appContext.imeController
-        // TODO this asks for a deadlock from ImeController update scope
-        imeController.updateStateBlocking {
-            emitClipboardItem(item).also { result ->
-                if (!result) {
-                    // TODO we have no access to interactionController here
-                    //appContext.showShortToastSync("Failed to paste item.")
-                }
-            }
+        // Launch asynchronously to avoid deadlocking if called while K3 holds the state mutex.
+        imeController.launchStateUpdate {
+            emitClipboardItem(item)
         }
     }
 
