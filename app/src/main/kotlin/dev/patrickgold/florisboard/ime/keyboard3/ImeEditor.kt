@@ -610,6 +610,10 @@ open class ImeEditor(
 
     override fun setComposition(newComposition: K3TextRange?) {
         val ic = ic.get() ?: return
+        // Composing is disabled for likely Compose TextFields (see ImeController). Skip the
+        // no-op finishComposingText/setComposingRegion edit commands as well: they still run an
+        // onValueChange roundtrip in Compose and setComposingRegion reintroduces the mismatch.
+        if (info.isLikelyComposeTextField) return
         if (newComposition == null || newComposition.isCollapsed()) {
             ic.finishComposingText()
         } else {

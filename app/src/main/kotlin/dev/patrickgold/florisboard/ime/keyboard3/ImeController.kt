@@ -401,6 +401,12 @@ class ImeController(
     }
 
     private fun shouldDisableComposingForEditor(info: FlorisEditorInfo): Boolean {
+        // Compose TextFields are usually controlled TextFieldValues whose onValueChange returns a
+        // value without composition. Setting a composing region makes CoreTextField's
+        // EditProcessor.reset detect a composition mismatch and call restartInput() on every
+        // keystroke, which drops taps in fields such as Drishti's security code input. Drive
+        // suggestions from surrounding text instead, like browsers/Joplin.
+        if (info.isLikelyComposeTextField) return true
         val packageName = info.packageName.orEmpty()
         if (packageName.startsWith("org.mozilla.") ||
             packageName.contains("fennec") ||
