@@ -346,8 +346,10 @@ private fun DeleteSwipePreviewOverlay(
     pointerTracker: PointerTracker,
     modifier: Modifier = Modifier,
 ) {
+    val prefs by FlorisPreferenceStore
     val preview by pointerTracker.deleteSwipePreview.collectAsState()
-    if (preview.isEmpty()) return
+    val showPreview by prefs.gestures.deleteKeySwipePreview.collectAsState()
+    if (!showPreview || preview.isEmpty()) return
     Box(
         modifier = modifier,
         contentAlignment = Alignment.TopCenter,

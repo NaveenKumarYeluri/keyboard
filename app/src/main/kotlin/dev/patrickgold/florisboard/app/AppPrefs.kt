@@ -328,6 +328,10 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "gestures__delete_key_long_press",
             default = SwipeAction.DELETE_CHARACTER,
         )
+        val deleteKeySwipePreview = boolean(
+            key = "gestures__delete_key_swipe_preview",
+            default = true,
+        )
         val swipeDistanceThreshold = int(
             key = "gestures__swipe_distance_threshold",
             default = 32,

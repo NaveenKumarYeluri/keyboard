@@ -806,6 +806,34 @@ class ImeController(
         }
 
         /**
+         * Deletes a selection which is already highlighted in the native editor using one
+         * hardware DEL event instead of absolute `setSelection` + `deleteSurroundingText`.
+         * Joplin/CodeMirror handles hardware DEL reliably and this lets its native selection
+         * highlight participate in deletion without any offset movement.
+         */
+        fun deleteSelectedTextFromGesture(beforeChars: Int, hadSelection: Boolean): Boolean {
+            val editor = state.editor
+            if (editor.getSelectedText().isEmpty()) return false
+            val beforeSurrounding = state.content.surroundingText
+            val beforeSelection = state.content.selection
+            if (!editor.sendDownUpKeyEvent(KeyEvent.KEYCODE_DEL)) return false
+            resyncContentAfterNativeEdit()
+            val after = state.content
+            val looksStale = beforeSelection.isCollapsed() &&
+                after.selection.isCollapsed() &&
+                after.selection.start == beforeSelection.start &&
+                after.surroundingText.textBefore == beforeSurrounding.textBefore &&
+                after.surroundingText.textSelected == beforeSurrounding.textSelected
+            if (looksStale) {
+                applyLocalBackspaceToComposeContent(
+                    beforeChars = beforeChars,
+                    removeSelection = hadSelection,
+                )
+            }
+            return true
+        }
+
+        /**
          * Re-reads a small native surrounding window after a direct InputConnection edit instead
          * of pulling up to 10,000 characters via [ImeEditor.getSelectionRange]. Keeping this
          * lightweight avoids heavy synchronous Binder IPC on every keystroke.
@@ -912,7 +940,7 @@ class ImeController(
             if (looksStale) {
                 applyLocalBackspaceToComposeContent(
                     beforeChars = beforeText.length,
-                    removeSelection = false,
+                    removeSelection = hadSelection,
                 )
             }
         }

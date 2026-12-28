@@ -117,6 +117,53 @@ open class ImeEditor(
     }
 
     /**
+     * Resolves the current selection in absolute document coordinates even when
+     * `getTextBeforeCursor` returns only a relative/truncated chunk (Joplin/CodeMirror).
+     * `ExtractedText` supplies absolute selection offsets; both the absolute and local-offset
+     * interpretations are validated against the real text before the cursor and the selected
+     * text before being trusted. Returns null if neither interpretation matches so callers keep
+     * using relative operations instead of risking a cursor jump from unverified offsets.
+     */
+    fun getVerifiedSelectionRange(): EditorSelection? {
+        val ic = ic.get() ?: return null
+        val request = ExtractedTextRequest().apply {
+            hintMaxLines = Int.MAX_VALUE
+            hintMaxChars = SELECT_ALL_LOOKBACK
+        }
+        val extracted = ic.getExtractedText(request, 0) ?: return null
+        val all = extracted.text?.toString() ?: return null
+        val startOffset = extracted.startOffset.coerceAtLeast(0)
+        val rawStart = extracted.selectionStart
+        val rawEnd = extracted.selectionEnd
+        if (rawStart < 0 || rawEnd < rawStart) return null
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val beforeChunk = ic.getTextBeforeCursor(SELECTION_LOOKBACK, 0)?.toString() ?: return null
+        val candidates = if (startOffset > 0) {
+            listOf(rawStart to rawEnd, rawStart + startOffset to rawEnd + startOffset)
+        } else {
+            listOf(rawStart to rawEnd)
+        }
+        for ((absStart, absEnd) in candidates) {
+            if (absStart < startOffset || absEnd < absStart) continue
+            if (beforeChunk.length > absStart) continue
+            if (beforeChunk.isEmpty() && absStart > startOffset) continue
+            val localStart = absStart - startOffset
+            val localEnd = absEnd - startOffset
+            if (localStart < 0 || localEnd > all.length) continue
+            if (all.substring(localStart, localEnd) != selected) continue
+            val overlapAbsStart = maxOf(startOffset, absStart - beforeChunk.length)
+            val overlapLength = absStart - overlapAbsStart
+            if (overlapLength > 0) {
+                val fromChunk = beforeChunk.substring(beforeChunk.length - overlapLength)
+                val fromExtracted = all.substring(overlapAbsStart - startOffset, localStart)
+                if (fromChunk != fromExtracted) continue
+            }
+            return EditorSelection(absStart, absEnd)
+        }
+        return null
+    }
+
+    /**
      * Returns the text before the current selection. Gestures capture this once at touch-down so
      * long swipes do not repeatedly query the editor while the selection is moving.
      */

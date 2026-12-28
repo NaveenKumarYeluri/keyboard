@@ -108,6 +108,11 @@ fun GesturesScreen() = FlorisScreen {
                 title = stringRes(R.string.pref__gestures__delete_key_swipe_left__label),
                 entries = enumDisplayEntriesOf(SwipeAction::class, "deleteSwipe"),
             )
+            SwitchPreference(
+                prefs.gestures.deleteKeySwipePreview,
+                title = stringRes(R.string.pref__gestures__delete_key_swipe_preview__label),
+                summary = stringRes(R.string.pref__gestures__delete_key_swipe_preview__summary),
+            )
             DialogSliderPreference(
                 prefs.gestures.swipeDistanceThreshold,
                 title = stringRes(R.string.pref__gestures__swipe_distance_threshold__label),

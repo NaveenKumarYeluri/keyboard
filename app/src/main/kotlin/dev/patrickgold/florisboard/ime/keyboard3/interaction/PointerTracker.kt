@@ -127,11 +127,16 @@ data class DeleteSwipe(
     val baseTextBefore: String,
     val baseSelectedText: String = "",
     /**
-     * True for editors whose absolute InputConnection selection offsets are unreliable (Joplin /
-     * CodeMirror). In this mode [baseSelection] is relative to [baseTextBefore] and no native
-     * `setSelection` is issued; deletion is done with relative hardware DEL events instead.
+     * True while [baseSelection] is measured relative to [baseTextBefore] because absolute
+     * InputConnection selection offsets are not yet verified. No native `setSelection` is issued
+     * in this mode. Joplin starts here and switches to verified absolute offsets when available.
      */
     val relativeSelection: Boolean = false,
+    /**
+     * Deletion must go through relative hardware DEL events (Joplin/CodeMirror), either because
+     * offsets are relative or because a verified native highlight is currently active.
+     */
+    val useRelativeDelete: Boolean = false,
     val currentSelection: EditorSelection? = null,
     val unitCount: Int = 0,
     val active: Boolean = false,
@@ -375,6 +380,7 @@ class PointerTracker(
                             ""
                         },
                         relativeSelection = isJoplinEditor,
+                        useRelativeDelete = isJoplinEditor,
                     )
                 } else {
                     null
@@ -549,7 +555,8 @@ class PointerTracker(
                     val editor = imeController.snapshotState().editor
                     val newBaseTextBefore = editor.getTextBeforeSelection()
                     if (newBaseTextBefore == null) return@let
-                    val newBaseSelection = if (swipe.relativeSelection) {
+                    val useRelativeBase = swipe.useRelativeDelete || swipe.relativeSelection
+                    val newBaseSelection = if (useRelativeBase) {
                         EditorSelection(newBaseTextBefore.length, newBaseTextBefore.length)
                     } else {
                         editor.getSelectionRange() ?: return@let
@@ -569,6 +576,7 @@ class PointerTracker(
                         baseSelection = newBaseSelection,
                         baseTextBefore = newBaseTextBefore,
                         baseSelectedText = newBaseSelectedText,
+                        relativeSelection = useRelativeBase,
                         currentSelection = null,
                         unitCount = 0,
                         active = false,
@@ -734,7 +742,7 @@ class PointerTracker(
         move: PointerInputChange,
         force: Boolean = false,
     ) {
-        val swipe = activeDeleteSwipe ?: return
+        var swipe = activeDeleteSwipe ?: return
         val distancePx = max(0f, swipe.start.x - move.position.x)
         val usesWords = swipe.action.usesWordUnits()
         // Characters advance one at a time; words use a wider unit so a word swipe is not
@@ -746,6 +754,19 @@ class PointerTracker(
         if (!force && unitCount == swipe.unitCount) {
             return
         }
+        // Joplin starts in relative mode (cheap, no ExtractedText IPC on every tap). Once a real
+        // swipe exists, try to resolve validated absolute offsets so its native selection highlight
+        // can be shown too; if validation fails we stay relative and still show the preview.
+        if (unitCount > 0 && swipe.useRelativeDelete && swipe.relativeSelection) {
+            val resolved = imeController.snapshotState().editor.getVerifiedSelectionRange()
+            if (resolved != null && resolved.end - resolved.start == swipe.baseSelectedText.length) {
+                swipe = swipe.copy(
+                    baseSelection = resolved,
+                    relativeSelection = false,
+                )
+                activeDeleteSwipe = swipe
+            }
+        }
         val unit = if (usesWords) OperationUnit.WORDS else OperationUnit.CHARACTERS
         val targetSelection = imeController.snapshotState().editor.selectionBefore(
             count = unitCount,
@@ -754,7 +775,11 @@ class PointerTracker(
             textBefore = swipe.baseTextBefore,
         )
 
-        val preview = deleteSwipePreviewText(swipe, targetSelection)
+        val preview = if (prefs.gestures.deleteKeySwipePreview.get()) {
+            deleteSwipePreviewText(swipe, targetSelection)
+        } else {
+            ""
+        }
         if (deleteSwipePreview.value != preview) {
             deleteSwipePreview.value = preview
         }
@@ -785,7 +810,7 @@ class PointerTracker(
         if (target.end <= target.start) return ""
         val beforeCount = (swipe.baseSelection.start - target.start).coerceIn(0, swipe.baseTextBefore.length)
         val beforeText = if (beforeCount > 0) swipe.baseTextBefore.takeLast(beforeCount) else ""
-        val selectedText = if (swipe.baseSelectedText.isNotEmpty() && !swipe.relativeSelection) {
+        val selectedText = if (swipe.baseSelectedText.isNotEmpty()) {
             swipe.baseSelectedText
         } else {
             ""
@@ -927,18 +952,8 @@ class PointerTracker(
             val selection = swipe.currentSelection ?: swipe.baseSelection
             if (selection != null) {
                 if (swipe.action.commitsDeletion()) {
-                    if (swipe.relativeSelection) {
-                        if (selection.end > selection.start) {
-                            val count = (selection.end - selection.start)
-                                .coerceAtMost(swipe.baseTextBefore.length)
-                            val beforeText = swipe.baseTextBefore.takeLast(count)
-                            imeController.updateState {
-                                deleteBeforeCursorWithKeyEvents(
-                                    beforeText = beforeText,
-                                    hadSelection = swipe.baseSelectedText.isNotEmpty(),
-                                )
-                            }
-                        }
+                    if (swipe.useRelativeDelete) {
+                        finishDeleteSwipeWithRelativeDelete(swipe, selection)
                     } else if (selection.end > selection.start) {
                         imeController.updateState { deleteSelectionFromGesture(selection) }
                     } else {
@@ -958,6 +973,50 @@ class PointerTracker(
             }
         }
         deleteSwipePreview.value = ""
+    }
+
+    /**
+     * Commits a delete-swipe in Joplin/CodeMirror. When validated absolute offsets were
+     * available, the matching native highlight is deleted with one hardware DEL; otherwise the
+     * verified base selection is restored and each selected character is deleted with relative
+     * DEL events. Unverified absolute `setSelection` coordinates are never used here.
+     */
+    private suspend fun finishDeleteSwipeWithRelativeDelete(swipe: DeleteSwipe, selection: EditorSelection) {
+        if (selection.end <= selection.start) return
+        val beforeCount = (swipe.baseSelection.start - selection.start)
+            .coerceIn(0, swipe.baseTextBefore.length)
+        val beforeText = if (beforeCount > 0) swipe.baseTextBefore.takeLast(beforeCount) else ""
+        val hadSelection = swipe.baseSelectedText.isNotEmpty()
+        if (!swipe.relativeSelection) {
+            val editor = imeController.snapshotState().editor
+            val expectedSelected = beforeText + swipe.baseSelectedText
+            val nativeSelected = editor.getSelectedText()
+            val hasNativeHighlight = nativeSelected.isNotEmpty() &&
+                (nativeSelected == expectedSelected ||
+                    nativeSelected.length == selection.end - selection.start)
+            if (hasNativeHighlight) {
+                var deleted = false
+                imeController.updateState {
+                    deleted = deleteSelectedTextFromGesture(
+                        beforeChars = beforeText.length,
+                        hadSelection = hadSelection,
+                    )
+                }
+                if (deleted) return
+            }
+            // The attempted highlight did not match what we expected. Restore the verified base
+            // selection before relative DEL events so a leftover native selection is not deleted
+            // and then deleted again by the per-character DELs.
+            imeController.updateState {
+                updateSelectionFromGesture(swipe.baseSelection, syncState = false)
+            }
+        }
+        imeController.updateState {
+            deleteBeforeCursorWithKeyEvents(
+                beforeText = beforeText,
+                hadSelection = hadSelection,
+            )
+        }
     }
 
     context(scope: CoroutineScope)
