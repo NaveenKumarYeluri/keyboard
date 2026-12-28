@@ -125,6 +125,13 @@ data class DeleteSwipe(
     val unitPx: Float,
     val baseSelection: EditorSelection,
     val baseTextBefore: String,
+    val baseSelectedText: String = "",
+    /**
+     * True for editors whose absolute InputConnection selection offsets are unreliable (Joplin /
+     * CodeMirror). In this mode [baseSelection] is relative to [baseTextBefore] and no native
+     * `setSelection` is issued; deletion is done with relative hardware DEL events instead.
+     */
+    val relativeSelection: Boolean = false,
     val currentSelection: EditorSelection? = null,
     val unitCount: Int = 0,
     val active: Boolean = false,
@@ -205,6 +212,7 @@ private data class LastUpKey(
 private val ASCII_SPACE = " ".asK3String()
 
 private const val GESTURE_FEEDBACK_STEP = 4
+private const val DELETE_SWIPE_PREVIEW_CODE_POINTS = 24
 
 private fun TouchKey.isSpaceKey(): Boolean = attrs.output == ASCII_SPACE
 
@@ -262,6 +270,10 @@ class PointerTracker(
     val glidePreview: StateFlow<String>
         field = MutableStateFlow("")
 
+    /** Letters currently selected by a backspace delete-swipe, shown above the keyboard. */
+    val deleteSwipePreview: StateFlow<String>
+        field = MutableStateFlow("")
+
     private var lastUpKeyState: LastUpKey? = null
 
     // Gesture state is intentionally not part of trackedOutputPointer: updating that StateFlow on
@@ -302,14 +314,16 @@ class PointerTracker(
         val doubleTapTimeout = timingOptions.doubleTapTimeout
 
         val peekLayerId = downKey.attrs.layerId
+        deleteSwipePreview.value = ""
         val editorInfo = imeController.snapshotState().editor.info
+        val isJoplinEditor = imeController.isJoplinEditor(editorInfo)
+        // Joplin/CodeMirror exposes unreliable absolute selection offsets over InputConnection.
+        // Native setSelection would jump to an unrelated earlier sentence there, so Joplin uses
+        // the relative delete-only path (DEL key events) instead of absolute selection modes.
         val isDeleteSwipeKey = downKey.attrs.output == ImeActions.Backspace &&
             deleteSwipeAction.supportsDeleteSwipe() &&
             !editorInfo.isRawInputEditor &&
-            // Joplin/CodeMirror exposes unreliable relative selection offsets over InputConnection;
-            // keep backspace strictly on native DEL repeat there so setSelection cannot jump to an
-            // unrelated earlier sentence.
-            !imeController.isJoplinEditor(editorInfo)
+            (!isJoplinEditor || deleteSwipeAction.commitsDeletion())
         val isSpaceBarKey = downKey.isSpaceKey()
         if (peekLayerId != null) {
             // this is a peek key action
@@ -342,8 +356,12 @@ class PointerTracker(
         } else {
             activeDeleteSwipe = if (isDeleteSwipeKey) {
                 val editor = imeController.snapshotState().editor
-                val baseSelection = editor.getSelectionRange()
                 val baseTextBefore = editor.getTextBeforeSelection()
+                val baseSelection = if (isJoplinEditor) {
+                    baseTextBefore?.let { EditorSelection(it.length, it.length) }
+                } else {
+                    editor.getSelectionRange()
+                }
                 if (baseSelection != null && baseTextBefore != null) {
                     DeleteSwipe(
                         start = down.position,
@@ -351,6 +369,12 @@ class PointerTracker(
                         unitPx = deleteSwipeUnitPx,
                         baseSelection = baseSelection,
                         baseTextBefore = baseTextBefore,
+                        baseSelectedText = if (isJoplinEditor || baseSelection.end > baseSelection.start) {
+                            editor.getSelectedText()
+                        } else {
+                            ""
+                        },
+                        relativeSelection = isJoplinEditor,
                     )
                 } else {
                     null
@@ -425,12 +449,17 @@ class PointerTracker(
                     scope.launch {
                         delay(keyRepeatTimeout)
                         while (isActive) {
+                            // A swipe starts by cancelling this job and clearing repeatJob. Check
+                            // again before emitting so a wake-up racing the cancellation cannot
+                            // delete a character behind the delete-swipe selection.
+                            val beforeEmit = trackedOutputPointer.value?.takeIf { it.id == down.id } ?: break
+                            if (beforeEmit.repeatJob == null) break
                             imeController.updateState {
                                 downKey.attrs.output?.let { emit(it) }
                             }
-                            trackedOutputPointer.value?.takeIf { it.id == down.id }?.let { current ->
-                                trackedOutputPointer.value = current.copy(repeatEmitted = true)
-                            }
+                            val afterEmit = trackedOutputPointer.value?.takeIf { it.id == down.id } ?: break
+                            if (afterEmit.repeatJob == null) break
+                            trackedOutputPointer.value = afterEmit.copy(repeatEmitted = true)
                             interactionController.performFeedback(InteractionKind.KeyRepeat)
                             delay(keyRepeatDelay)
                         }
@@ -518,9 +547,14 @@ class PointerTracker(
                     // from the current caret so the remaining characters highlight before deletion.
                     trackedPointer.repeatJob?.cancel()
                     val editor = imeController.snapshotState().editor
-                    val newBaseSelection = editor.getSelectionRange()
                     val newBaseTextBefore = editor.getTextBeforeSelection()
-                    if (newBaseSelection == null || newBaseTextBefore == null) return@let
+                    if (newBaseTextBefore == null) return@let
+                    val newBaseSelection = if (swipe.relativeSelection) {
+                        EditorSelection(newBaseTextBefore.length, newBaseTextBefore.length)
+                    } else {
+                        editor.getSelectionRange() ?: return@let
+                    }
+                    val newBaseSelectedText = editor.getSelectedText()
                     trackedPointer = trackedPointer.copy(
                         longPress = LongPress.None,
                         repeatJob = null,
@@ -528,12 +562,18 @@ class PointerTracker(
                     )
                     trackedOutputPointer.value = trackedPointer
                     activeDeleteSwipe = swipe.copy(
+                        // Start measuring selection from the point where the swipe begins after
+                        // the repeat, not from the original touch-down, so the selection does
+                        // not jump by the already-deleted travel distance.
+                        start = move.position,
                         baseSelection = newBaseSelection,
                         baseTextBefore = newBaseTextBefore,
+                        baseSelectedText = newBaseSelectedText,
                         currentSelection = null,
                         unitCount = 0,
                         active = false,
                     )
+                    deleteSwipePreview.value = ""
                 }
                 updateDeleteSwipe(move)
                 return@let
@@ -714,11 +754,19 @@ class PointerTracker(
             textBefore = swipe.baseTextBefore,
         )
 
+        val preview = deleteSwipePreviewText(swipe, targetSelection)
+        if (deleteSwipePreview.value != preview) {
+            deleteSwipePreview.value = preview
+        }
         if (!force && unitCount / GESTURE_FEEDBACK_STEP != swipe.unitCount / GESTURE_FEEDBACK_STEP) {
             interactionController.performFeedback(InteractionKind.GestureSwipe)
         }
-        imeController.updateState {
-            updateSelectionFromGesture(targetSelection, syncState = false)
+        // Editors with unreliable selection offsets (Joplin) cannot use setSelection without
+        // jumping the cursor; they still get the on-keyboard preview and relative DEL on lift.
+        if (!swipe.relativeSelection) {
+            imeController.updateState {
+                updateSelectionFromGesture(targetSelection, syncState = false)
+            }
         }
 
         activeDeleteSwipe = swipe.copy(
@@ -726,6 +774,28 @@ class PointerTracker(
             unitCount = unitCount,
             active = swipe.active || unitCount > 0,
         )
+    }
+
+    /**
+     * Builds the text shown in the keyboard preview for the letters that would be deleted if the
+     * finger were lifted now. The selected suffix is always derived from the fixed base text
+     * captured at gesture start, so reversing the swipe shrinks the preview again.
+     */
+    private fun deleteSwipePreviewText(swipe: DeleteSwipe, target: EditorSelection): String {
+        if (target.end <= target.start) return ""
+        val beforeCount = (swipe.baseSelection.start - target.start).coerceIn(0, swipe.baseTextBefore.length)
+        val beforeText = if (beforeCount > 0) swipe.baseTextBefore.takeLast(beforeCount) else ""
+        val selectedText = if (swipe.baseSelectedText.isNotEmpty() && !swipe.relativeSelection) {
+            swipe.baseSelectedText
+        } else {
+            ""
+        }
+        val full = beforeText + selectedText
+        if (full.isEmpty()) return ""
+        val codePoints = full.codePointCount(0, full.length)
+        if (codePoints <= DELETE_SWIPE_PREVIEW_CODE_POINTS) return full
+        val cut = full.offsetByCodePoints(0, codePoints - DELETE_SWIPE_PREVIEW_CODE_POINTS)
+        return "…" + full.substring(cut)
     }
 
     private suspend fun updateSpaceBarSwipe(
@@ -857,24 +927,37 @@ class PointerTracker(
             val selection = swipe.currentSelection ?: swipe.baseSelection
             if (selection != null) {
                 if (swipe.action.commitsDeletion()) {
-                    if (selection.end > selection.start) {
+                    if (swipe.relativeSelection) {
+                        if (selection.end > selection.start) {
+                            val count = (selection.end - selection.start)
+                                .coerceAtMost(swipe.baseTextBefore.length)
+                            val beforeText = swipe.baseTextBefore.takeLast(count)
+                            imeController.updateState {
+                                deleteBeforeCursorWithKeyEvents(
+                                    beforeText = beforeText,
+                                    hadSelection = swipe.baseSelectedText.isNotEmpty(),
+                                )
+                            }
+                        }
+                    } else if (selection.end > selection.start) {
                         imeController.updateState { deleteSelectionFromGesture(selection) }
                     } else {
                         imeController.updateState {
                             updateSelectionFromGesture(EditorSelection(selection.start, selection.start))
                         }
                     }
-                } else {
+                } else if (!swipe.relativeSelection) {
                     // SELECT_* modes intentionally leave the highlighted text selected.
                     imeController.updateState { updateSelectionFromGesture(selection) }
                 }
             }
-        } else if (swipe.active) {
+        } else if (swipe.active && !swipe.relativeSelection) {
             // Only restore the original selection if the user actually entered a delete swipe.
             swipe.baseSelection.let { base ->
                 imeController.updateState { updateSelectionFromGesture(base) }
             }
         }
+        deleteSwipePreview.value = ""
     }
 
     context(scope: CoroutineScope)
@@ -953,6 +1036,7 @@ class PointerTracker(
             activeDeleteSwipe = null
             activeSpaceBarSwipe = null
             activeGlide = null
+            deleteSwipePreview.value = ""
             finishGlideVisuals()
             trackedOutputPointer.value = null
             lastUpKeyState = LastUpKey(trackedPointer.downKey, up.uptimeMillis)
@@ -1016,8 +1100,9 @@ class PointerTracker(
         activeDeleteSwipe = null
         activeSpaceBarSwipe = null
         activeGlide = null
+        deleteSwipePreview.value = ""
         finishGlideVisuals()
-        if (swipe != null && swipe.active) {
+        if (swipe != null && swipe.active && !swipe.relativeSelection) {
             imeController.updateState { updateSelectionFromGesture(swipe.baseSelection) }
         }
     }

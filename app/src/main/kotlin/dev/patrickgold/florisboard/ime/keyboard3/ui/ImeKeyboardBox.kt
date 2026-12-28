@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -210,6 +211,10 @@ fun ImeKeyboardBox(
                 inputShiftState = inputShiftState,
                 modifier = Modifier.matchParentSize(),
             )
+            DeleteSwipePreviewOverlay(
+                pointerTracker = pointerTracker,
+                modifier = Modifier.matchParentSize(),
+            )
         }
         if (showGlidePreview) {
             GlidePreviewOverlay(
@@ -329,6 +334,39 @@ private fun PeekAndGlideOverlay(
                 }
             }
     )
+}
+
+/**
+ * Shows the letters currently covered by a backspace delete-swipe. The native editor highlight is
+ * not visible in every app (Compose fields, Joplin/CodeMirror), so the keyboard renders the
+ * pending deletion itself while the finger is down.
+ */
+@Composable
+private fun DeleteSwipePreviewOverlay(
+    pointerTracker: PointerTracker,
+    modifier: Modifier = Modifier,
+) {
+    val preview by pointerTracker.deleteSwipePreview.collectAsState()
+    if (preview.isEmpty()) return
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .background(color = Color(0xDD000000), shape = RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = "⌫ $preview",
+                color = Color.White,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

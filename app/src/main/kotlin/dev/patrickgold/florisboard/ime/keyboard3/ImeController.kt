@@ -861,21 +861,17 @@ class ImeController(
          * the next edit would use the pre-delete text and remove spaces that were never typed in
          * this session.
          */
-        private fun applyLocalBackspaceToComposeContent() {
+        private fun applyLocalBackspaceToComposeContent(
+            beforeChars: Int = 1,
+            removeSelection: Boolean = false,
+        ) {
             val content = state.content
-            val collapsed = content.selection.isCollapsed()
-            val newCursor = if (collapsed) {
-                (content.selection.start - 1).coerceAtLeast(0)
-            } else {
-                content.selection.min
-            }
-            val newSurrounding = if (collapsed) {
-                content.surroundingText.copy(
-                    textBefore = content.surroundingText.textBefore.dropLast(1),
-                )
-            } else {
-                content.surroundingText.copy(textSelected = "")
-            }
+            val dropBefore = beforeChars.coerceIn(0, content.surroundingText.textBefore.length)
+            val newCursor = (content.selection.min - dropBefore).coerceAtLeast(0)
+            val newSurrounding = content.surroundingText.copy(
+                textBefore = content.surroundingText.textBefore.dropLast(dropBefore),
+                textSelected = if (removeSelection) "" else content.surroundingText.textSelected,
+            )
             val newSelection = K3TextRange(newCursor)
             state = state.copy(
                 content = content.copy(
@@ -885,6 +881,40 @@ class ImeController(
                 ),
             )
             expectedContentQueue.push(newSelection, verifyText = true)
+        }
+
+        /**
+         * Deletes a known number of characters before the cursor without absolute
+         * `setSelection` coordinates. Used by swipe-delete in editors such as Joplin/CodeMirror
+         * whose InputConnection selection offsets are unreliable; hardware DEL is relative to the
+         * real cursor and never jumps to an unrelated position in the document.
+         */
+        fun deleteBeforeCursorWithKeyEvents(beforeText: String, hadSelection: Boolean) {
+            if (beforeText.isEmpty() && !hadSelection) return
+            val editor = state.editor
+            val beforeSurrounding = state.content.surroundingText
+            val beforeSelection = state.content.selection
+            // One key event per code point in the selected text, plus one to remove an existing
+            // native selection (if any) before deleting the characters before it.
+            val keyEvents = beforeText.codePointCount(0, beforeText.length) + if (hadSelection) 1 else 0
+            if (keyEvents <= 0) return
+            repeat(keyEvents) {
+                editor.sendDownUpKeyEvent(KeyEvent.KEYCODE_DEL)
+            }
+            resyncContentAfterNativeEdit()
+            val after = state.content
+            val looksStale = !hadSelection &&
+                beforeSelection.isCollapsed() &&
+                after.selection.isCollapsed() &&
+                after.selection.start == beforeSelection.start &&
+                after.surroundingText.textBefore == beforeSurrounding.textBefore &&
+                after.surroundingText.textSelected == beforeSurrounding.textSelected
+            if (looksStale) {
+                applyLocalBackspaceToComposeContent(
+                    beforeChars = beforeText.length,
+                    removeSelection = false,
+                )
+            }
         }
 
         /**
