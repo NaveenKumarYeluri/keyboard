@@ -397,7 +397,7 @@ class PointerTracker(
                         // TODO this is only tested for PHONE_PORTRAIT, test+fix other form factors!
                         val w = 0.1f
                         val h = bounds.height * 0.9f
-                        val x = bounds.bottomCenter.x - w / 2f
+                        val x = (bounds.bottomCenter.x - w / 2f).fastCoerceIn(0f, (1f - w).coerceAtLeast(0f))
                         val y = bounds.bottom - h * 2.3f
                         Rect(
                             offset = Offset(x, y),
@@ -520,27 +520,31 @@ class PointerTracker(
                 updateSpaceBarSwipe(trackedPointer, move)
                 return@let
             }
+            if (trackedPointer.longPress.shouldShowExtendedPopup()) {
+                // While the extended popup is visible, movement only selects a popup key and must
+                // never be treated as a glide across the underlying keyboard.
+                updateExtendedPopupFocus(trackedPointer, move.position.normalized(size))
+                return@let
+            }
             if (activeGlide != null) {
                 updateGlide(move, size)
-                if (activeGlide?.active == true) return@let
             }
-            val longPress = trackedPointer.longPress
-            if (longPress.shouldShowExtendedPopup()) {
-                val position = move.position.normalized(size).let { position ->
-                    Offset(
-                        x = (position.x)
-                            .fastCoerceIn(longPress.extendedBounds.left, longPress.extendedBounds.right),
-                        y = (position.y - longPress.anchorBounds.height)
-                            .fastCoerceIn(longPress.extendedBounds.top, longPress.extendedBounds.bottom - 0.01f),
-                    )
-                }
-                val newFocusedIndex = longPress.getNearestKeyIndex(position)
-                if (newFocusedIndex != longPress.extendedFocusedIndex) {
-                    trackedOutputPointer.value = trackedPointer.copy(
-                        longPress = longPress.copy(extendedFocusedIndex = newFocusedIndex),
-                    )
-                }
-            }
+        }
+    }
+
+    /** Maps a keyboard-normalized pointer position directly onto the visible popup grid. */
+    private fun updateExtendedPopupFocus(pointer: TrackedPointer.Output, normalizedPosition: Offset) {
+        val longPress = pointer.longPress
+        val bounds = longPress.extendedBounds
+        val position = Offset(
+            x = normalizedPosition.x.fastCoerceIn(bounds.left, (bounds.right - 0.001f).coerceAtLeast(bounds.left)),
+            y = normalizedPosition.y.fastCoerceIn(bounds.top, (bounds.bottom - 0.001f).coerceAtLeast(bounds.top)),
+        )
+        val newFocusedIndex = longPress.getNearestKeyIndex(position)
+        if (newFocusedIndex != longPress.extendedFocusedIndex) {
+            trackedOutputPointer.value = pointer.copy(
+                longPress = longPress.copy(extendedFocusedIndex = newFocusedIndex),
+            )
         }
     }
 
@@ -879,6 +883,8 @@ class PointerTracker(
                     updateSpaceBarSwipe(pointerAtUp, up)
                 } else if (activeGlide != null) {
                     updateGlide(up, size)
+                } else if (pointerAtUp.longPress.shouldShowExtendedPopup()) {
+                    updateExtendedPopupFocus(pointerAtUp, up.position.normalized(size))
                 }
             }
             val trackedPointer = trackedOutputPointer.value?.takeIf { it.id == up.id } ?: pointerAtUp
@@ -1054,14 +1060,28 @@ class PointerTracker(
                 )
                 return@mutateLocked
             }
+            if (activeGlide != null) {
+                activeGlide = null
+                finishGlideVisuals()
+            }
             val anchorBounds = longPress.anchorBounds
-            val extendedKeys = layoutExtendedLongPressKeys(longPress.extendedKeys, anchorBounds)
-            val extendedBounds = anchorBounds.copy(
-                left = extendedKeys.fastFold(anchorBounds.left) { acc, key -> minOf(acc, key.bounds.left) },
-                top = extendedKeys.fastFold(anchorBounds.top) { acc, key -> minOf(acc, key.bounds.top) },
-                right = extendedKeys.fastFold(anchorBounds.right) { acc, key -> maxOf(acc, key.bounds.right) },
-                bottom = extendedKeys.fastFold(anchorBounds.bottom) { acc, key -> maxOf(acc, key.bounds.bottom) },
+            val extendedKeys = layoutExtendedLongPressKeys(
+                extendedKeys = longPress.extendedKeys,
+                anchorBounds = anchorBounds,
+                keyBounds = trackedPointer.downKey.bounds,
             )
+            val extendedBounds = if (extendedKeys.isEmpty()) {
+                anchorBounds
+            } else {
+                // Tightly wrap the actual popup cells: when the grid flips below a top-row key
+                // the original anchor above the keyboard must not enlarge the popup background.
+                Rect(
+                    left = extendedKeys.fastFold(extendedKeys.first().bounds.left) { acc, key -> minOf(acc, key.bounds.left) },
+                    top = extendedKeys.fastFold(extendedKeys.first().bounds.top) { acc, key -> minOf(acc, key.bounds.top) },
+                    right = extendedKeys.fastFold(extendedKeys.first().bounds.right) { acc, key -> maxOf(acc, key.bounds.right) },
+                    bottom = extendedKeys.fastFold(extendedKeys.first().bounds.bottom) { acc, key -> maxOf(acc, key.bounds.bottom) },
+                )
+            }
             trackedOutputPointer.value = trackedPointer.copy(
                 longPress = trackedPointer.longPress.copy(
                     simpleIndicateExtended = false,

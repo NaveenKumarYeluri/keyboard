@@ -55,7 +55,6 @@ import dev.patrickgold.florisboard.ime.keyboard3.ImeIcons
 import dev.patrickgold.florisboard.ime.keyboard3.ImeLayerIds
 import dev.patrickgold.florisboard.ime.keyboard3.LocalImeController
 import dev.patrickgold.florisboard.ime.keyboard3.hint.LongPressKeyHintPlacement
-import dev.patrickgold.florisboard.ime.keyboard3.interaction.LongPress
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.PointerTracker
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.rememberPointerTracker
 import dev.patrickgold.florisboard.ime.keyboard3.interaction.trackPointerInput
@@ -204,6 +203,13 @@ fun ImeKeyboardBox(
                 glideTrailWidthPx = glideTrailWidthPx,
                 modifier = Modifier.matchParentSize(),
             )
+            // Popup bounds are keyboard-normalized, so render them in the keyboard container
+            // instead of inside the touched key's local coordinate space.
+            LongPressOverlay(
+                pointerTracker = pointerTracker,
+                inputShiftState = inputShiftState,
+                modifier = Modifier.matchParentSize(),
+            )
         }
         if (showGlidePreview) {
             GlidePreviewOverlay(
@@ -240,11 +246,6 @@ private fun ImeKeyboardKeySlot(
                 } == true
         }
     }
-    val longPress by remember(touchKey) {
-        derivedStateOf {
-            trackedOutputPointerState.value?.takeIf { it.downKey == touchKey }?.longPress ?: LongPress.None
-        }
-    }
     val multiTapIndex by remember(touchKey) {
         derivedStateOf {
             trackedMultiTapSeqState.value?.takeIf { it.touchKey == touchKey }?.multiTapIndex ?: -1
@@ -254,7 +255,6 @@ private fun ImeKeyboardKeySlot(
         touchKey = touchKey,
         displayOverride = displayOverride,
         isPressed = isPressed,
-        longPress = longPress,
         multiTapIndex = multiTapIndex,
         modifier = Modifier
             .layout { measurable, constraints ->
@@ -363,7 +363,6 @@ private fun ImeKeyboardKeyBox(
     touchKey: TouchKey,
     displayOverride: K3StringOrDescriptor?,
     isPressed: Boolean,
-    longPress: LongPress,
     multiTapIndex: Int,
     inputShiftState: InputShiftState,
     modifier: Modifier = Modifier,
@@ -448,9 +447,39 @@ private fun ImeKeyboardKeyBox(
         }
         // TODO flick hints
     }
-    LongPressBox(
-        longPress = longPress,
-        longPressSimpleDisplayOverride = multiTapKeys.getOrNull(multiTapIndex)?.display,
-        attributes = attributes,
-    )
+}
+
+@Composable
+private fun LongPressOverlay(
+    pointerTracker: PointerTracker,
+    inputShiftState: InputShiftState,
+    modifier: Modifier = Modifier,
+) {
+    val trackedOutputPointer by pointerTracker.trackedOutputPointer.collectAsState()
+    val trackedMultiTapSeq by pointerTracker.trackedMultiTapSeq.collectAsState()
+    val pointer = trackedOutputPointer ?: return
+    val longPress = pointer.longPress
+    if (!longPress.shouldShowSimplePopup() && !longPress.shouldShowExtendedPopup()) return
+    val touchKey = pointer.downKey
+    val output = touchKey.attrs.output
+    val layerId = touchKey.attrs.layerId
+    val attributes: SnyggQueryAttributes = remember(output, layerId, inputShiftState) {
+        buildMap {
+            if (output != null) {
+                putAttr(ImeUiAttrs.Output, output)
+            }
+            if (layerId != null) {
+                putAttr(ImeUiAttrs.TargetLayer, layerId)
+            }
+            putAttr(ImeUiAttrs.ShiftState, inputShiftState)
+        }
+    }
+    val multiTapIndex = trackedMultiTapSeq?.takeIf { it.touchKey == touchKey }?.multiTapIndex ?: -1
+    Box(modifier) {
+        LongPressBox(
+            longPress = longPress,
+            longPressSimpleDisplayOverride = touchKey.multiTapKeys.getOrNull(multiTapIndex)?.display,
+            attributes = attributes,
+        )
+    }
 }
