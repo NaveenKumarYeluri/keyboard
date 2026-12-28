@@ -1520,8 +1520,11 @@ class ImeController(
                 text
             }
             if (output.isEmpty()) return ""
+            // Read lookahead from the native editor. Cached K3 content can lag in web and
+            // plain-text editors, which previously made auto-space think a space already existed.
+            val charAfter = state.editor.getTextAfterSelection(1)?.firstOrNull()
             val autoSpace = prefs.suggestion.autoSpaceAfterSuggestionPick.get() &&
-                state.content.surroundingText.textAfter.firstOrNull()?.isWhitespace() != true
+                charAfter != ' ' && charAfter != '\t'
             val finalText = if (autoSpace) "$output " else output
             if (!transliterate && activeLayoutId == "telugu-phonetic") {
                 // Resolved candidates are already final output; do not feed them back through the
@@ -1529,11 +1532,20 @@ class ImeController(
                 clearPhoneticBuffer()
                 state.editor.finishComposingText()
                 state.editor.commitTextAtCursor(finalText)
+                if (autoSpace && !hasHorizontalSpaceBeforeCursor()) {
+                    state.editor.commitTextAtCursor(" ")
+                }
                 resyncContentAfterNativeEdit()
                 expectedContentQueue.push(state.content.selection, verifyText = true)
                 reevaluateInputShiftState()
             } else {
                 emitText(finalText.asK3String())
+                // Some editors drop the trailing space from K3's replacement write. Verify from
+                // the native cursor and add it separately, like suggestion completion does.
+                if (autoSpace && !hasHorizontalSpaceBeforeCursor()) {
+                    state.editor.commitTextAtCursor(" ")
+                    resyncContentAfterNativeEdit()
+                }
             }
             return finalText
         }
