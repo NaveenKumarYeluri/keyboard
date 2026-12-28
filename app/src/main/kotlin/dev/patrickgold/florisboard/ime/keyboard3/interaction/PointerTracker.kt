@@ -509,9 +509,31 @@ class PointerTracker(
                 }
             }
             if (activeDeleteSwipe != null) {
+                val swipe = activeDeleteSwipe ?: return@let
                 if (trackedPointer.repeatEmitted) {
-                    activeDeleteSwipe = null
-                    return@let
+                    val leftDistance = max(0f, swipe.start.x - move.position.x)
+                    if (leftDistance < gestureSlopPx) return@let
+                    // Key repeat already deleted characters while the finger was held. Once the
+                    // finger starts a clear left swipe, stop repeating and start a delete-selection
+                    // from the current caret so the remaining characters highlight before deletion.
+                    trackedPointer.repeatJob?.cancel()
+                    val editor = imeController.snapshotState().editor
+                    val newBaseSelection = editor.getSelectionRange()
+                    val newBaseTextBefore = editor.getTextBeforeSelection()
+                    if (newBaseSelection == null || newBaseTextBefore == null) return@let
+                    trackedPointer = trackedPointer.copy(
+                        longPress = LongPress.None,
+                        repeatJob = null,
+                        repeatEmitted = false,
+                    )
+                    trackedOutputPointer.value = trackedPointer
+                    activeDeleteSwipe = swipe.copy(
+                        baseSelection = newBaseSelection,
+                        baseTextBefore = newBaseTextBefore,
+                        currentSelection = null,
+                        unitCount = 0,
+                        active = false,
+                    )
                 }
                 updateDeleteSwipe(move)
                 return@let
