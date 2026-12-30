@@ -415,10 +415,15 @@ class ImeController(
         ) {
             return true
         }
+        if (info.inputAttributes.flagTextNoSuggestions) return true
         return when (info.inputAttributes.variation) {
             InputAttributes.Variation.WEB_EDIT_TEXT,
             InputAttributes.Variation.WEB_EMAIL_ADDRESS,
             InputAttributes.Variation.WEB_PASSWORD,
+            InputAttributes.Variation.URI,
+            InputAttributes.Variation.EMAIL_ADDRESS,
+            InputAttributes.Variation.VISIBLE_PASSWORD,
+            InputAttributes.Variation.FILTER,
             -> true
             else -> false
         }
@@ -835,15 +840,23 @@ class ImeController(
 
         /**
          * Re-reads a small native surrounding window after a direct InputConnection edit instead
-         * of pulling up to 10,000 characters via [ImeEditor.getSelectionRange]. Keeping this
-         * lightweight avoids heavy synchronous Binder IPC on every keystroke.
+         * of pulling up to 10,000 characters via [ImeEditor.getSelectionRange]. Suppresses
+         * composing IPC during the sync because `selStart` is relative to the 50-char window
+         * and because re-installing a composing span right after `commitText(..., 1)` breaks
+         * auto-formatting/masked fields (e.g. cursor resetting left of a char typed after `-`).
          */
         private fun resyncContentAfterNativeEdit() {
             val editor = state.editor
             val surrounding = editor.getSurroundingText(50, 10)
             val selStart = surrounding.textBefore.length
             val newSelection = K3TextRange(selStart, selStart + surrounding.textSelected.length)
-            resetContent(newSelection, surrounding)
+            val prevSuppress = editor.suppressCompositionIpc
+            editor.suppressCompositionIpc = true
+            try {
+                resetContent(newSelection, surrounding)
+            } finally {
+                editor.suppressCompositionIpc = prevSuppress
+            }
             expectedContentQueue.push(state.content.selection, verifyText = true)
         }
 
@@ -856,7 +869,9 @@ class ImeController(
         private fun commitTypedTextNatively(text: String): Boolean {
             val editor = state.editor
             if (text.isEmpty()) return false
-            val shouldFinishComposing = state.flags.isComposingEnabled && !shouldDisableComposingForEditor(editor.info)
+            val shouldFinishComposing = state.flags.isComposingEnabled &&
+                !shouldDisableComposingForEditor(editor.info) &&
+                editor.hasActiveComposition
             if (text == " " && prefs.correction.doubleSpacePeriod.get()) {
                 val before = editor.getTextBeforeSelection(4).orEmpty()
                 val prev = before.lastOrNull()
@@ -1057,7 +1072,10 @@ class ImeController(
                 // deleteSurroundingText remove the character before the whole composed word (e.g.
                 // backspacing "3" in "made ma3" deleted the space after "made"). End the composing
                 // region first so the editor deletes exactly one character at the cursor.
-                if (state.flags.isComposingEnabled && !shouldDisableComposingForEditor(editor.info)) {
+                if (state.flags.isComposingEnabled &&
+                    !shouldDisableComposingForEditor(editor.info) &&
+                    editor.hasActiveComposition
+                ) {
                     editor.finishComposingText()
                 }
                 if (!editor.deleteSelectedTextIfAny()) {
@@ -1130,7 +1148,9 @@ class ImeController(
             // Replace our own transliteration with a single native editor edit. K3's whole-context
             // emitText marks the word as composing, and the next edit then replaces that completed
             // word instead of appending to it.
-            state.editor.finishComposingText()
+            if (state.editor.hasActiveComposition) {
+                state.editor.finishComposingText()
+            }
             if (oldOutput.isNotEmpty()) {
                 state.editor.replaceTextBeforeCursorNatively(oldOutput.length, newOutput)
             } else if (newOutput.isNotEmpty()) {
@@ -1588,7 +1608,9 @@ class ImeController(
                 // Resolved candidates are already final output; do not feed them back through the
                 // raw-Latin phonetic buffer or K3's composing region.
                 clearPhoneticBuffer()
-                state.editor.finishComposingText()
+                if (state.editor.hasActiveComposition) {
+                    state.editor.finishComposingText()
+                }
                 state.editor.commitTextAtCursor(finalText)
                 if (autoSpace && !hasHorizontalSpaceBeforeCursor()) {
                     state.editor.commitTextAtCursor(" ")

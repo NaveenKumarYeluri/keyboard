@@ -58,6 +58,13 @@ open class ImeEditor(
 ) : K3Editor {
     private val breakIterators = BreakIterators()
 
+    @Volatile
+    var suppressCompositionIpc: Boolean = false
+
+    @Volatile
+    var hasActiveComposition: Boolean = false
+        private set
+
     fun getSurroundingText(charsBefore: Int, charsAfter: Int): K3SurroundingText {
         val ic = ic.get() ?: return K3SurroundingText.Empty
         val textBeforeCursor = ic.getTextBeforeCursor(charsBefore, 0)?.toString()
@@ -234,6 +241,7 @@ open class ImeEditor(
         val ic = ic.get() ?: return null
         val length = selection.end - selection.start
         ic.beginBatchEdit()
+        hasActiveComposition = false
         ic.finishComposingText()
         ic.setSelection(selection.end, selection.end)
         ic.deleteSurroundingText(length, 0)
@@ -258,6 +266,7 @@ open class ImeEditor(
 
     /** Ends the active composing region so the next edit cannot replace an already committed word. */
     fun finishComposingText() {
+        hasActiveComposition = false
         ic.get()?.finishComposingText()
     }
 
@@ -301,6 +310,7 @@ open class ImeEditor(
             val start = (beforeText.length - deleteCharsBefore).coerceAtLeast(0)
             val end = (beforeText.length + selectedText.length + deleteCharsAfter).coerceAtLeast(start)
             ic.beginBatchEdit()
+            hasActiveComposition = false
             ic.finishComposingText()
             val selected = start >= end || ic.setSelection(start, end)
             if (selected) {
@@ -316,6 +326,7 @@ open class ImeEditor(
             return true
         }
         ic.beginBatchEdit()
+        hasActiveComposition = false
         ic.finishComposingText()
         if (deleteCharsBefore > 0 || deleteCharsAfter > 0) {
             ic.deleteSurroundingText(deleteCharsBefore, deleteCharsAfter)
@@ -371,6 +382,7 @@ open class ImeEditor(
     ) {
         val ic = ic.get() ?: return
         ic.beginBatchEdit()
+        hasActiveComposition = false
         ic.finishComposingText()
 
         // K3 asks us to replace an absolute context range, but browsers and rich editors often give
@@ -431,6 +443,7 @@ open class ImeEditor(
         val composition = newComposition?.takeIf { !it.isCollapsed() }
         if (composition != null) {
             ic.setComposingRegion(composition.start, composition.end)
+            hasActiveComposition = true
         }
         ic.endBatchEdit()
     }
@@ -657,14 +670,23 @@ open class ImeEditor(
 
     override fun setComposition(newComposition: K3TextRange?) {
         val ic = ic.get() ?: return
-        // Composing is disabled for likely Compose TextFields (see ImeController). Skip the
-        // no-op finishComposingText/setComposingRegion edit commands as well: they still run an
-        // onValueChange roundtrip in Compose and setComposingRegion reintroduces the mismatch.
-        if (info.isLikelyComposeTextField) return
+        // Skip composing IPC when suppressed (native resyncs whose offsets are window-relative)
+        // or in editors where composing spans trigger restartInput/cursor resets on edit/format
+        // (Compose TextFields, TYPE_TEXT_FLAG_NO_SUGGESTIONS, auto-hyphen/masked inputs).
+        if (suppressCompositionIpc ||
+            info.isLikelyComposeTextField ||
+            info.inputAttributes.flagTextNoSuggestions
+        ) {
+            return
+        }
         if (newComposition == null || newComposition.isCollapsed()) {
-            ic.finishComposingText()
-        } else {
+            if (hasActiveComposition) {
+                hasActiveComposition = false
+                ic.finishComposingText()
+            }
+        } else if (newComposition.start >= 0 && newComposition.end >= newComposition.start) {
             ic.setComposingRegion(newComposition.start, newComposition.end)
+            hasActiveComposition = true
         }
     }
 
