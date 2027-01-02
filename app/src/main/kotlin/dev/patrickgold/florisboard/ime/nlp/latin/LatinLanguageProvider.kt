@@ -20,6 +20,7 @@ import android.content.Context
 import dev.patrickgold.florisboard.appContext
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.keyboard3.TeluguPhoneticTransliterator
 import dev.patrickgold.florisboard.ime.nlp.SpellingProvider
 import dev.patrickgold.florisboard.ime.nlp.SpellingResult
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
@@ -69,8 +70,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // The bundled Telugu lexicon is much larger than the English sample dictionary. Prefix
         // lookups use a sorted index instead of scanning every entry on each keystroke.
         private const val MAX_PREFIX_RESULTS = 256
-        private const val MAX_FUZZY_PREFIX_SCAN = 3000
-        private const val MAX_TOTAL_FUZZY_SCAN = 9000
+        private const val MAX_TRANSLIT_PREFIX_RESULTS = 64
+        private const val MAX_FUZZY_PREFIX_SCAN = 2500
+        private const val MAX_TOTAL_FUZZY_SCAN = 4500
         private const val MAX_FUZZY_RESULTS = 48
         private const val MIN_FUZZY_PREFIX_LENGTH = 3
 
@@ -189,6 +191,64 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         private const val EN_LOW_FREQ_TYPO_THRESHOLD = 165
         private const val EN_SWAP_FREQ_ADVANTAGE = 60
 
+        // Curated offline conversational Telugu suggestions (supplementing te_aliases.json for
+        // common everyday words that are missing or mapped to a less common homograph in the
+        // bundled alias table). Never deletes existing bundled candidates.
+        private val COMMON_TE_ALIASES: Map<String, List<String>> = mapOf(
+            "bagunnava" to listOf("బాగున్నావా"),
+            "bagunnara" to listOf("బాగున్నారా"),
+            "unnava" to listOf("ఉన్నావా"),
+            "malli" to listOf("మళ్లీ"),
+            "anthe" to listOf("అంతే"),
+            "paata" to listOf("పాట", "పాత"),
+            "nela" to listOf("నెల"),
+            "tanu" to listOf("తను"),
+            "velli" to listOf("వెళ్లి"),
+            "bhashalu" to listOf("భాషలు"),
+            "sinimalalo" to listOf("సినిమాలలో"),
+            "prantallo" to listOf("ప్రాంతాల్లో"),
+            "undi" to listOf("ఉంది", "ఉండి"),
+            "undhi" to listOf("ఉంది"),
+            "chey" to listOf("చేయ్", "చేయి"),
+            "cheyi" to listOf("చేయి"),
+            "cheyyi" to listOf("చేయి"),
+            "cheppandi" to listOf("చెప్పండి"),
+            "chepandi" to listOf("చెప్పండి"),
+            "cheppu" to listOf("చెప్పు"),
+            "chepu" to listOf("చెప్పు"),
+            "avunu" to listOf("అవును"),
+            "kaadu" to listOf("కాదు"),
+            "ledu" to listOf("లేదు"),
+            "emi" to listOf("ఏమి"),
+            "emiti" to listOf("ఏమిటి"),
+            "enti" to listOf("ఏంటి"),
+            "sarle" to listOf("సర్లే"),
+            "sarele" to listOf("సరేలే"),
+            "manam" to listOf("మనం"),
+            "naaku" to listOf("నాకు"),
+            "neeku" to listOf("నీకు"),
+            "meeku" to listOf("మీకు"),
+            "ekkada" to listOf("ఎక్కడ"),
+            "eppudu" to listOf("ఎప్పుడు"),
+            "enduku" to listOf("ఎందుకు"),
+            "ela" to listOf("ఎలా"),
+            "konchem" to listOf("కొంచెం"),
+            "koncham" to listOf("కొంచెం"),
+            "chala" to listOf("చాలా"),
+            "chaala" to listOf("చాలా"),
+            "tinnava" to listOf("తిన్నావా"),
+            "tinnara" to listOf("తిన్నారా"),
+            "thinna" to listOf("తిన్నా"),
+            "velthunna" to listOf("వెళ్తున్నా"),
+            "chestunna" to listOf("చేస్తున్నా"),
+            "chesthunna" to listOf("చేస్తున్నా"),
+            "vasthunna" to listOf("వస్తున్నా"),
+            "vastunna" to listOf("వస్తున్నా"),
+            "namaste" to listOf("నమస్తే"),
+            "dhanyavadalu" to listOf("ధన్యవాదాలు"),
+            "danyavadalu" to listOf("ధన్యవాదాలు"),
+        )
+
         private val DEFAULT_DICTIONARY = Dictionary(emptyMap(), 255)
     }
 
@@ -295,6 +355,10 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             if (alias.startsWith(typed) || typed.startsWith(alias)) return true
             if (sharedPrefixLength(alias, typed) >= 6) return true
         }
+        if (locale.language == "te") {
+            val translit = TeluguPhoneticTransliterator.transliterate(typed)
+            if (translit.isNotEmpty() && word.startsWith(translit)) return true
+        }
         return false
     }
 
@@ -310,6 +374,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         if (normalizedWord == typed && isKnownWord(typed, locale)) return true
         if (locale.language == "en" && ENGLISH_CONTRACTIONS[typed]?.lowercase(locale) == normalizedWord) return true
         if (!typed.all { it in 'a'..'z' || it == '\'' }) return false
+        if (locale.language == "te" && COMMON_TE_ALIASES[typed]?.any { it.lowercase(locale) == normalizedWord } == true) {
+            return true
+        }
         return getAliasIndex(locale.language).aliases[typed]?.lowercase(locale) == normalizedWord
     }
 
@@ -545,11 +612,15 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // length so "swi" offers swim/swift/swipe before much longer high-frequency words such as
         // "switzerland" or "swimming". Use squared frequency weighting so everyday words clearly
         // beat obscure low-frequency entries (data.json frequencies are compressed to 128..255).
-        for ((word, frequency) in dictionary.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
-            if (word.length == composingWord.length) continue
-            val freqWeight = computeBaseConfidence(frequency, dictionary).let { it * it }
-            candidates.getOrPut(word) {
-                freqWeight * prefixProximity(word.length - composingWord.length)
+        // Skip the Latin prefix scan when the dictionary is non-Latin (e.g. te.json): it always
+        // returns empty for phonetic Latin input.
+        if (isLatinInput == dictionaryIsLatin) {
+            for ((word, frequency) in dictionary.prefixes.withPrefix(composingWord, MAX_PREFIX_RESULTS)) {
+                if (word.length == composingWord.length) continue
+                val freqWeight = computeBaseConfidence(frequency, dictionary).let { it * it }
+                candidates.getOrPut(word) {
+                    freqWeight * prefixProximity(word.length - composingWord.length)
+                }
             }
         }
 
@@ -560,6 +631,21 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             val lookupKeys = aliasLookupKeys(composingWord)
             val defaultExactFreq = dictionary.maxFrequency.takeIf { it > 0 } ?: 255
             val defaultPartialFreq = (defaultExactFreq / 2).coerceAtLeast(1)
+            var exactAliasFound = false
+            if (locale.language == "te") {
+                for ((index, key) in lookupKeys.withIndex()) {
+                    val curatedList = COMMON_TE_ALIASES[key] ?: continue
+                    val curatedBoost = if (index == 0) 0.996 else 0.986
+                    for ((rank, word) in curatedList.withIndex()) {
+                        candidates[word] = maxOf(
+                            candidates.getOrDefault(word, 0.0),
+                            (curatedBoost - rank * 0.002).coerceAtLeast(0.95),
+                        )
+                        aliasInputWords.add(word)
+                        exactAliasFound = true
+                    }
+                }
+            }
             for ((index, key) in lookupKeys.withIndex()) {
                 val word = aliasIndex.aliases[key] ?: continue
                 val frequency = dictionary.words[word] ?: defaultExactFreq
@@ -569,8 +655,33 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                     maxOf(computeBaseConfidence(frequency, dictionary), exactBoost),
                 )
                 aliasInputWords.add(word)
+                exactAliasFound = true
             }
-            val prefixKeys = lookupKeys.take(4)
+            // Direct rule-based transliteration fallback unlocks te.json words that have no entry
+            // in te_aliases.json (e.g. inflected forms and ~1,800 unaliased high-frequency words).
+            if (locale.language == "te") {
+                val translit = TeluguPhoneticTransliterator.transliterate(composingWord)
+                if (translit.isNotEmpty() && translit != composingWord) {
+                    dictionary.words[translit]?.let { frequency ->
+                        candidates[translit] = maxOf(
+                            candidates.getOrDefault(translit, 0.0),
+                            maxOf(computeBaseConfidence(frequency, dictionary), 0.99),
+                        )
+                        aliasInputWords.add(translit)
+                        exactAliasFound = true
+                    }
+                    for ((word, frequency) in dictionary.prefixes.withPrefix(translit, MAX_TRANSLIT_PREFIX_RESULTS)) {
+                        if (word == translit) continue
+                        candidates[word] = maxOf(
+                            candidates.getOrDefault(word, 0.0),
+                            computeBaseConfidence(frequency, dictionary) *
+                                prefixProximity(word.length - translit.length),
+                        )
+                        aliasInputWords.add(word)
+                    }
+                }
+            }
+            val prefixKeys = lookupKeys.take(3)
             for (key in prefixKeys) {
                 for ((alias, word) in aliasIndex.prefixes.withPrefix(key, MAX_PREFIX_RESULTS)) {
                     if (alias.length == key.length) continue
@@ -584,10 +695,14 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 }
             }
             // Long words are often typed with one natural spelling mistake or a shorter vowel.
-            // Search only aliases sharing a long prefix instead of comparing the whole asset.
-            if (composingWord.length >= 3) {
+            // Run fuzzy alias search only when exact/prefix matches have not already filled the
+            // bar, and cap to the top 2 normalized keys to keep Telugu typing snappy.
+            val shouldRunFuzzyAlias = composingWord.length >= 3 &&
+                !(exactAliasFound && candidates.size >= 8) &&
+                candidates.size < maxCandidateCount
+            if (shouldRunFuzzyAlias) {
                 val maxDist = if (composingWord.length >= 7) 2 else 1
-                for (key in prefixKeys) {
+                for (key in prefixKeys.take(2)) {
                     for (correction in findAliasCorrections(key, aliasIndex, maxDist)) {
                         val frequency = dictionary.words[correction.word] ?: defaultPartialFreq
                         val confidence = computeBaseConfidence(frequency, dictionary) *

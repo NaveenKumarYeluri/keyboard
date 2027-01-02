@@ -36,27 +36,44 @@ class ContextLanguageModel private constructor(
     private val nextWordScores: Map<String, Map<String, Int>>,
 ) {
     /**
-     * Returns normalized next-word probabilities for the strongest matching context. A trigram
-     * match is preferred over a bigram match.
+     * Returns normalized next-word probabilities with trigram-to-bigram backoff. Trigram matches
+     * keep full weight (1.0) while missing entries are filled from the bigram context (0.65) so
+     * sparse 1-word trigrams do not hide useful next-word predictions.
      */
-    fun nextWordProbabilities(previousWords: List<String>): Map<String, Double> {
+    fun nextWordProbabilities(previousWords: List<String>, maxCount: Int = MAX_PREDICTIONS): Map<String, Double> {
         if (previousWords.isEmpty()) return emptyMap()
         val last = previousWords.last().lowercase()
-        val keys = if (previousWords.size >= 2) {
-            listOf("${previousWords[previousWords.size - 2].lowercase()}|$last", last)
-        } else {
-            listOf(last)
+        val out = LinkedHashMap<String, Double>(maxCount)
+        if (previousWords.size >= 2) {
+            val trigramKey = "${previousWords[previousWords.size - 2].lowercase()}|$last"
+            nextWordScores[trigramKey]?.let { scores ->
+                for ((word, score) in scores) {
+                    val prob = score.coerceIn(0, 255) / 255.0
+                    if (prob > 0.0) {
+                        out[word] = prob
+                        if (out.size >= maxCount) return out
+                    }
+                }
+            }
         }
-        for (key in keys) {
-            val scores = nextWordScores[key] ?: continue
-            if (scores.isEmpty()) continue
-            return scores.mapValues { (_, score) -> score.coerceIn(0, 255) / 255.0 }
+        nextWordScores[last]?.let { scores ->
+            val weight = if (out.isEmpty()) 1.0 else BIGRAM_BACKOFF_WEIGHT
+            for ((word, score) in scores) {
+                if (word in out) continue
+                val prob = (score.coerceIn(0, 255) / 255.0) * weight
+                if (prob > 0.0) {
+                    out[word] = prob
+                    if (out.size >= maxCount) break
+                }
+            }
         }
-        return emptyMap()
+        return out
     }
 
     companion object {
         private const val ASSET_PATH = "ime/nlp"
+        private const val MAX_PREDICTIONS = 12
+        private const val BIGRAM_BACKOFF_WEIGHT = 0.65
         private val EMPTY = ContextLanguageModel(emptyMap())
         private val models = ConcurrentHashMap<String, ContextLanguageModel>()
         private val serializer = MapSerializer(

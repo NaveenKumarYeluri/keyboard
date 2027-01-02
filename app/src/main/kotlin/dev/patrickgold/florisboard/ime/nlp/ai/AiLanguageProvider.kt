@@ -109,8 +109,39 @@ class AiLanguageProvider(
             allowPossiblyOffensive = allowPossiblyOffensive,
             isPrivateSession = isPrivateSession,
         )
-        if (baseCandidates.isEmpty() || !prefs.suggestion.aiEnabled.get()) {
+        if (!prefs.suggestion.aiEnabled.get()) {
             baseCandidates.withSource(this@AiLanguageProvider)
+        } else if (baseCandidates.isEmpty()) {
+            // Next-word prediction right after whitespace (e.g. pressing Space after a Telugu word)
+            // using the static bundled offline n-gram model. Never auto-commits.
+            val composingWord = currentComposingWord(content, subtype)
+            val endsWithWhitespace = content.surroundingText.textBefore.lastOrNull()?.isWhitespace() == true
+            if (composingWord.isNotEmpty() || !endsWithWhitespace) {
+                emptyList()
+            } else {
+                val previousWords = extractPreviousWords(content, subtype, MAX_CONTEXT_WORDS)
+                val model = ContextLanguageModel.get(appContext, subtype.primaryLocale.language)
+                val probabilities = if (previousWords.isEmpty() || model == null) {
+                    emptyMap()
+                } else {
+                    model.nextWordProbabilities(previousWords, maxCandidateCount)
+                }
+                if (probabilities.isEmpty()) {
+                    emptyList()
+                } else {
+                    probabilities.entries
+                        .sortedByDescending { it.value }
+                        .take(maxCandidateCount)
+                        .map { (word, score) ->
+                            WordSuggestionCandidate(
+                                text = word,
+                                confidence = score.coerceIn(0.0, 1.0),
+                                isEligibleForAutoCommit = false,
+                                sourceProvider = this@AiLanguageProvider,
+                            )
+                        }
+                }
+            }
         } else {
             val previousWords = extractPreviousWords(content, subtype, MAX_CONTEXT_WORDS)
             val model = ContextLanguageModel.get(appContext, subtype.primaryLocale.language)
@@ -123,27 +154,28 @@ class AiLanguageProvider(
                 baseCandidates.withSource(this@AiLanguageProvider)
             } else {
                 val composingWord = currentComposingWord(content, subtype)
-                val exactInputWords = baseCandidates
-                    .map { it.text.toString().lowercase() }
-                    .filterTo(mutableSetOf<String>()) { word ->
-                        latin.isExactInputMatch(subtype.primaryLocale, word, composingWord)
-                    }
-                val reranked = baseCandidates.map { candidate ->
+                val exactInputWords = HashSet<String>(baseCandidates.size)
+                val alreadySuggested = HashSet<String>(baseCandidates.size)
+                val reranked = ArrayList<SuggestionCandidate>(baseCandidates.size)
+                for (candidate in baseCandidates) {
                     val word = candidate.text.toString().lowercase()
-                    if (word in exactInputWords) {
+                    alreadySuggested.add(word)
+                    if (latin.isExactInputMatch(subtype.primaryLocale, word, composingWord)) {
+                        exactInputWords.add(word)
                         // Preserve direct dictionary/alias matches. Context may refine ambiguous
                         // candidates, but it must not weaken what the user explicitly typed.
-                        candidate.withScore(candidate.confidence, this@AiLanguageProvider)
+                        reranked.add(candidate.withScore(candidate.confidence, this@AiLanguageProvider))
                     } else {
                         val contextScore = probabilities[word] ?: UNKNOWN_CONTEXT_SCORE
-                        candidate.withScore(
-                            confidence = (candidate.confidence * (1.0 - AI_WEIGHT) + contextScore * AI_WEIGHT)
-                                .coerceIn(0.0, 1.0),
-                            sourceProvider = this@AiLanguageProvider,
+                        reranked.add(
+                            candidate.withScore(
+                                confidence = (candidate.confidence * (1.0 - AI_WEIGHT) + contextScore * AI_WEIGHT)
+                                    .coerceIn(0.0, 1.0),
+                                sourceProvider = this@AiLanguageProvider,
+                            )
                         )
                     }
                 }
-                val alreadySuggested = reranked.map { it.text.toString().lowercase() }.toSet()
                 // The base provider only returns prefix/correction candidates. A contextually strong
                 // word can still be missing when the user's spelling or romanization differs, so add
                 // matching words from the same bundled model without ever auto-committing them.
